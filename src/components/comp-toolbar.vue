@@ -80,6 +80,7 @@
             v-for='menu in lista_menu'
             :key='menu.title'
             v-bind='menu'
+            :mini='mini_drawer'
             @click='!menu.em_breve && (pagina = menu.title)'
           />
         </q-list>
@@ -93,6 +94,7 @@
             v-for='link in lista_menu_admin_visivel'
             :key='link.title'
             v-bind='link'
+            :mini='mini_drawer'
             @click='!link.em_breve && (pagina = link.title)'
           />
         </q-list>

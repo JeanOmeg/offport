@@ -31,7 +31,7 @@ export default defineComponent({
   name: 'error-not-found',
 
   setup () {
-    const rota_inicio = computed(() => (LocalStorage.getItem('logado') ? '/visitantes' : '/'))
+    const rota_inicio = computed(() => (LocalStorage.getItem('logado') ? '/dashboard' : '/'))
     return { rota_inicio }
   }
 })

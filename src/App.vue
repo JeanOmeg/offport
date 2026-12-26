@@ -3,9 +3,21 @@
 </template>
 
 <script lang="ts">
-import { defineComponent } from 'vue'
+import { defineComponent, onMounted } from 'vue'
+import { LocalStorage, useQuasar } from 'quasar'
 
 export default defineComponent({
-  name: 'app'
+  name: 'app',
+
+  setup () {
+    const $q = useQuasar()
+    onMounted(() => {
+      const dark_salvo = LocalStorage.getItem('dark_mode')
+      if (typeof dark_salvo === 'boolean') {
+        $q.dark.set(dark_salvo)
+      }
+    })
+    return {}
+  }
 })
 </script>

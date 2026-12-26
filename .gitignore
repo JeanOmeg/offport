@@ -37,7 +37,10 @@ yarn-error.log*
 .env.local*
 .env
 
-# Banco SQLite local e relatórios de teste
+# Banco SQLite local, segredo local e relatórios de teste
 db.sqlite
+*.sqlite.bak
+.offport.secret
+.test-build/
 test-results/
 playwright-report/

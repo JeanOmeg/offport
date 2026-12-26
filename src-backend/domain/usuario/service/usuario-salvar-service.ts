@@ -1,40 +1,54 @@
 import { IUsuario } from '../../../interfaces/usuario/usuario-interface'
 import { UsuarioSchema } from '../../../schemas/usuario/usuario-schema'
+import { AppError } from '../../../util/app-error'
+import { validarEmail, validarTextoObrigatorio } from '../../../util/validacao-util'
+
+const TAMANHO_MINIMO_SENHA = 6
 
 export async function usuarioSalvarService (usuario_schema: UsuarioSchema, dados_criacao: IUsuario): Promise<IUsuario> {
   const editando = Boolean(dados_criacao.id && Number(dados_criacao.id) > 0)
 
-  if (!dados_criacao.nome || !String(dados_criacao.nome).trim()) {
-    throw new Error('Preencha o campo nome corretamente')
+  const nome = validarTextoObrigatorio(dados_criacao?.nome, 'Nome', 150)
+  const email = validarEmail(dados_criacao?.email, true, 'E-mail') as string
+  const login = validarTextoObrigatorio(dados_criacao?.login, 'Login', 80)
+  const telefone = validarTextoObrigatorio(dados_criacao?.telefone, 'Telefone', 30)
+  const endereco = validarTextoObrigatorio(dados_criacao?.endereco, 'Endereço', 250)
+
+  if (!editando && (!dados_criacao?.senha || String(dados_criacao.senha).length < TAMANHO_MINIMO_SENHA)) {
+    throw new AppError(400, `A senha deve ter pelo menos ${TAMANHO_MINIMO_SENHA} caracteres.`)
   }
-  if (!dados_criacao.email || !String(dados_criacao.email).trim()) {
-    throw new Error('Preencha o campo email corretamente')
-  }
-  if (!dados_criacao.login || !String(dados_criacao.login).trim()) {
-    throw new Error('Preencha o campo login corretamente')
-  }
-  if (!editando && (!dados_criacao.senha || String(dados_criacao.senha).length < 4)) {
-    throw new Error('A senha deve ter pelo menos 4 caracteres')
-  }
-  if (!dados_criacao.telefone || !String(dados_criacao.telefone).trim()) {
-    throw new Error('Preencha o campo telefone corretamente')
-  }
-  if (!dados_criacao.endereco || !String(dados_criacao.endereco).trim()) {
-    throw new Error('Preencha o campo endereço corretamente')
+  if (editando && dados_criacao?.senha && String(dados_criacao.senha).length < TAMANHO_MINIMO_SENHA) {
+    throw new AppError(400, `A senha deve ter pelo menos ${TAMANHO_MINIMO_SENHA} caracteres.`)
   }
 
-  const duplicado = await usuario_schema.listarPorEmailELogin(
-    dados_criacao.email,
-    dados_criacao.login,
+  const dados_normalizados: IUsuario = {
+    ...dados_criacao,
+    nome,
+    email,
+    login,
+    telefone,
+    endereco
+  }
+
+  const duplicado = await usuario_schema.listarPorEmailLoginOuTelefone(
+    email,
+    login,
+    telefone,
     editando ? Number(dados_criacao.id) : undefined
   )
   if (duplicado) {
-    throw new Error('E-mail ou login já cadastrado')
+    if (duplicado.login === login) {
+      throw new AppError(409, 'Já existe um usuário cadastrado com este login.')
+    }
+    if (duplicado.email === email) {
+      throw new AppError(409, 'Já existe um usuário cadastrado com este e-mail.')
+    }
+    throw new AppError(409, 'Já existe um usuário cadastrado com este telefone.')
   }
 
   if (editando) {
-    return await usuario_schema.editarColaborador(Number(dados_criacao.id), dados_criacao)
+    return await usuario_schema.editarColaborador(Number(dados_criacao.id), dados_normalizados)
   }
 
-  return await usuario_schema.salvarColaborador(dados_criacao)
+  return await usuario_schema.salvarColaborador(dados_normalizados)
 }

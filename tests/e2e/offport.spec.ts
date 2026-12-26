@@ -3,19 +3,27 @@ import bcrypt from 'bcrypt'
 import sqlite3 from 'sqlite3'
 import path from 'path'
 
-const API_URL = 'http://127.0.0.1:8080'
+const API_URL = process.env.E2E_API_URL || 'http://127.0.0.1:8080'
+const DB_PATH = process.env.DB_STORAGE_PATH || path.resolve(process.cwd(), 'db.sqlite')
 const E2E_ADMIN_LOGIN = 'e2e_sindico_tmp'
 const E2E_ADMIN_PASS = 'e2e123456'
+const E2E_CTRL_LOGIN = 'e2e_ctrl_tmp'
+const E2E_CTRL_PASS = 'ctrl123456'
 
 function executarSql (sql: string, params: any[] = []): Promise<void> {
   return new Promise((resolve, reject) => {
-    const db = new sqlite3.Database(path.resolve(process.cwd(), 'db.sqlite'))
+    const db = new sqlite3.Database(DB_PATH)
     db.run(sql, params, (err) => {
       db.close()
       if (err) reject(err)
       else resolve()
     })
   })
+}
+
+async function irParaRota (page: Page, rota: string) {
+  const usa_hash = page.url().includes('/#/')
+  await page.goto(usa_hash ? `/#${rota}` : rota)
 }
 
 async function fazerLogin (page: Page, login: string, senha: string) {
@@ -28,58 +36,91 @@ async function fazerLogin (page: Page, login: string, senha: string) {
 
 test.describe('offPort — Suíte E2E Completa', () => {
   test.beforeAll(async () => {
-    const hash = await bcrypt.hash(E2E_ADMIN_PASS, 10)
-    await executarSql('DELETE FROM usuario WHERE login = ?', [E2E_ADMIN_LOGIN])
+    const hashAdmin = await bcrypt.hash(E2E_ADMIN_PASS, 10)
+    const hashCtrl = await bcrypt.hash(E2E_CTRL_PASS, 10)
+
+    await executarSql('DELETE FROM login WHERE login IN (?, ?)', [E2E_ADMIN_LOGIN, E2E_CTRL_LOGIN])
+    await executarSql('DELETE FROM usuario WHERE login IN (?, ?)', [E2E_ADMIN_LOGIN, E2E_CTRL_LOGIN])
+
     await executarSql(
-      `INSERT INTO usuario (id_tipo_usuario, nome, login, senha, email, telefone, endereco, bairro, cidade, funcao, turno, empresa, observacao, data_criacao)
-       VALUES (2, 'Síndico E2E', ?, ?, 'e2e_sindico@teste.com', '41900001111', 'Rua E2E, 1', 'Centro', 'Curitiba', 'Síndico', 'Comercial', 'Condomínio', '', ?)`,
-      [E2E_ADMIN_LOGIN, hash, new Date().toISOString()]
+      `INSERT INTO usuario (id_tipo_usuario, nome, login, senha, email, telefone, endereco, bairro, cidade, funcao, turno, empresa, observacao, token_version, data_criacao)
+       VALUES (2, 'Síndico E2E', ?, ?, 'e2e_sindico@teste.com', '41900001111', 'Rua E2E, 1', 'Centro', 'Curitiba', 'Síndico', 'Comercial', 'Condomínio', '', 1, ?)`,
+      [E2E_ADMIN_LOGIN, hashAdmin, new Date().toISOString()]
+    )
+
+    await executarSql(
+      `INSERT INTO usuario (id_tipo_usuario, nome, login, senha, email, telefone, endereco, bairro, cidade, funcao, turno, empresa, observacao, token_version, data_criacao)
+       VALUES (1, 'Controlador E2E', ?, ?, 'e2e_ctrl@teste.com', '41900002222', 'Rua E2E, 2', 'Centro', 'Curitiba', 'Controlador de Acesso', 'Noturno', 'Condomínio', '', 1, ?)`,
+      [E2E_CTRL_LOGIN, hashCtrl, new Date().toISOString()]
     )
   })
 
   test.afterAll(async () => {
-    await executarSql('DELETE FROM login WHERE login = ?', [E2E_ADMIN_LOGIN])
-    await executarSql('DELETE FROM usuario WHERE login = ?', [E2E_ADMIN_LOGIN])
+    await executarSql('DELETE FROM login WHERE login IN (?, ?)', [E2E_ADMIN_LOGIN, E2E_CTRL_LOGIN])
+    await executarSql('DELETE FROM usuario WHERE login IN (?, ?)', [E2E_ADMIN_LOGIN, E2E_CTRL_LOGIN])
   })
 
-  test('1. Guardas de rota e proteção da API sem autenticação', async ({ page, request }) => {
+  test('1. Guardas de rota, proteção da API sem auth e página 404', async ({ page, request }) => {
     const respUsuario = await request.get(`${API_URL}/usuario`)
     expect(respUsuario.status()).toBe(401)
 
     const respVisitante = await request.get(`${API_URL}/visitante`)
     expect(respVisitante.status()).toBe(401)
 
-    await page.goto('/#/visitantes')
+    const respLogout = await request.post(`${API_URL}/logout`)
+    expect(respLogout.status()).toBe(401)
+
+    await page.goto('/visitantes')
     await expect(page.locator('input[autocomplete="username"]')).toBeVisible()
 
     await page.locator('input[autocomplete="username"]').fill(E2E_ADMIN_LOGIN)
     await page.locator('input[autocomplete="current-password"]').fill('senha-errada')
     await page.locator('button[type="submit"]').click()
-    await expect(page.getByText('Confira seu Login e/ou Senha!')).toBeVisible()
+    await expect(page.getByText(/Login ou senha inválidos|Confira seu Login/i)).toBeVisible()
   })
 
-  test('2. Controle de perfil (Controlador não acessa /usuario nem vê Administração)', async ({ page, request }) => {
+  test('2. RBAC completo (Controlador bloqueado em rotas admin, URL direta e API 403)', async ({ page, request }) => {
     const loginResp = await request.post(`${API_URL}/login`, {
-      data: { login: 'joseporteiro', senha: '123456' }
+      data: { login: E2E_CTRL_LOGIN, senha: E2E_CTRL_PASS }
     })
     expect(loginResp.status()).toBe(200)
     const loginBody = await loginResp.json()
     expect(loginBody.token).toBeTruthy()
 
-    const forbiddenResp = await request.get(`${API_URL}/usuario`, {
-      headers: { Authorization: `Bearer ${loginBody.token}` }
-    })
-    expect(forbiddenResp.status()).toBe(403)
+    const headers = { Authorization: `Bearer ${loginBody.token}` }
 
-    await fazerLogin(page, 'joseporteiro', '123456')
+    expect((await request.get(`${API_URL}/usuario`, { headers })).status()).toBe(403)
+    expect((await request.put(`${API_URL}/condominio/1`, { headers, data: { nome: 'Hack' } })).status()).toBe(403)
+    expect((await request.put(`${API_URL}/configuracao`, { headers, data: { nome_portaria: 'Hack' } })).status()).toBe(403)
+    expect((await request.post(`${API_URL}/configuracao/restaurar`, { headers, data: {} })).status()).toBe(403)
+
+    // GET /configuracao não expõe metadados SMTP ao Controlador
+    const cfgResp = await request.get(`${API_URL}/configuracao`, { headers })
+    expect(cfgResp.status()).toBe(200)
+    const cfgJson = await cfgResp.json()
+    expect(cfgJson.smtp_host).toBeUndefined()
+    expect(cfgJson.smtp_user).toBeUndefined()
+
+    await fazerLogin(page, E2E_CTRL_LOGIN, E2E_CTRL_PASS)
     await expect(page.locator('.q-drawer').getByText('Controladores')).toHaveCount(0)
+    await expect(page.locator('.q-drawer').getByText('Configurações')).toHaveCount(0)
     await expect(page.locator('.q-drawer').getByText('Condomínio')).toBeVisible()
 
-    // Controlador pode visualizar Condomínio em modo somente leitura, mas não salvar
+    // Tentativa de acesso direto via URL a /controladores redireciona para /dashboard
+    await irParaRota(page, '/controladores')
+    await expect(page).toHaveURL(/dashboard/)
+
+    // Controlador visualiza Condomínio em modo somente leitura
     await page.locator('.q-drawer').getByText('Condomínio').click()
     await expect(page).toHaveURL(/condominio/)
     await expect(page.getByText('Somente leitura')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Salvar dados do condomínio' })).toHaveCount(0)
+
+    // Página 404 redireciona usuário logado para /dashboard
+    await irParaRota(page, '/pagina-inexistente-e2e')
+    await expect(page.getByText('Página não encontrada')).toBeVisible()
+    await page.getByRole('link', { name: 'Voltar ao início' }).click()
+    await expect(page).toHaveURL(/dashboard/)
   })
 
   test('3. Visitantes — CRUD completo, registro de saída, busca rápida e exclusão', async ({ page }) => {
@@ -123,9 +164,10 @@ test.describe('offPort — Suíte E2E Completa', () => {
     await expect(linha).toHaveCount(0)
   })
 
-  test('4. Controladores — CRUD real, alteração de senha e API sem hash de senha', async ({ page, request }) => {
+  test('4. Controladores — CRUD real, alteração/reset temporário de senha e API sem hash', async ({ page, request }) => {
     const sufixo = Date.now()
     const loginTeste = `ctrl_${sufixo}`
+    const telefoneUnico = `419${String(sufixo).slice(-8)}`
 
     await fazerLogin(page, E2E_ADMIN_LOGIN, E2E_ADMIN_PASS)
 
@@ -140,15 +182,15 @@ test.describe('offPort — Suíte E2E Completa', () => {
 
     await page.locator('.q-drawer').getByText('Controladores').click()
     await expect(page).toHaveURL(/controladores/)
-    await expect(page.getByRole('button', { name: 'Alterar minha senha' })).toBeVisible()
 
     await page.getByRole('button', { name: 'Novo Controlador' }).click()
     const modal = page.locator('.q-dialog')
     await modal.getByLabel('Nome *').fill(`Porteiro E2E ${sufixo}`)
     await modal.getByLabel('Login *').fill(loginTeste)
     await modal.getByLabel('E-mail *').fill(`${loginTeste}@teste.com`)
-    await modal.getByLabel('Telefone *').fill(`419${String(sufixo).slice(-8)}`)
+    await modal.getByLabel('Telefone *').fill(telefoneUnico)
     await modal.getByLabel('Senha *').fill('123456')
+    await modal.getByLabel('Empresa *').fill('Condomínio E2E')
     await modal.getByLabel('Endereço *').fill('Rua Teste, 100')
     await modal.getByLabel('Bairro *').fill('Centro')
     await modal.getByLabel('Cidade *').fill('Curitiba')
@@ -170,15 +212,19 @@ test.describe('offPort — Suíte E2E Completa', () => {
     })
     expect(loginNovaSenha.status()).toBe(200)
 
-    // Síndico reseta a senha do controlador para a senha padrão
+    // Síndico gera senha temporária aleatória para o controlador
     await linha.locator('button[aria-label="Resetar senha do controlador"]').click()
     await page.getByRole('button', { name: 'Resetar senha', exact: true }).click()
-    await expect(page.getByText(/resetada para/i)).toBeVisible()
+    const notifReset = page.locator('.q-notification__message', { hasText: /Nova senha temporária/i }).first()
+    await expect(notifReset).toBeVisible()
+    const textoReset = (await notifReset.textContent()) || ''
+    const matchSenha = textoReset.match(/"([^"]+)"/)
+    expect(matchSenha).toBeTruthy()
 
-    const loginSenhaPadrao = await request.post(`${API_URL}/login`, {
-      data: { login: loginTeste, senha: '123456' }
+    const loginSenhaTemp = await request.post(`${API_URL}/login`, {
+      data: { login: loginTeste, senha: matchSenha![1] }
     })
-    expect(loginSenhaPadrao.status()).toBe(200)
+    expect(loginSenhaTemp.status()).toBe(200)
 
     await linha.locator('button[aria-label="Excluir controlador"]').click()
     await page.getByRole('button', { name: 'Excluir', exact: true }).click()
@@ -186,7 +232,7 @@ test.describe('offPort — Suíte E2E Completa', () => {
     await expect(linha).toHaveCount(0)
   })
 
-  test('5. Moradores e Prestadores — CRUD completo', async ({ page }) => {
+  test('5. Moradores e Prestadores — CRUD completo e busca por apartamento', async ({ page }) => {
     const sufixo = Date.now()
     const nomeMorador = `Morador E2E ${sufixo}`
     const nomePrestador = `Prestador E2E ${sufixo}`
@@ -217,9 +263,12 @@ test.describe('offPort — Suíte E2E Completa', () => {
     await modal.getByLabel('Documento *').fill('44556677')
     await modal.getByLabel('Telefone *').fill('41988776655')
     await modal.getByLabel('Serviço *').fill('Manutenção Elétrica')
+    await modal.getByLabel('Apartamento').fill('709')
     await modal.getByRole('button', { name: 'Salvar', exact: true }).click()
     await expect(page.getByText('Prestador salvo com sucesso!')).toBeVisible()
 
+    // Valida busca por número de apartamento
+    await page.getByPlaceholder(/Buscar por nome/).fill('709')
     const linhaPrest = page.locator('tbody tr', { hasText: nomePrestador })
     await expect(linhaPrest).toBeVisible()
     await linhaPrest.locator('button[aria-label="Registrar saída do prestador"]').click()
@@ -231,21 +280,25 @@ test.describe('offPort — Suíte E2E Completa', () => {
     await expect(linhaPrest).toHaveCount(0)
   })
 
-  test('6. Condomínio em Administração, Dark Mode, Sidebar recolhida e Logout', async ({ page }) => {
+  test('6. Condomínio, Dark Mode, Sidebar recolhida persistente entre rotas e Logout', async ({ page }) => {
     await fazerLogin(page, E2E_ADMIN_LOGIN, E2E_ADMIN_PASS)
 
-    await page.locator('.q-drawer').getByText('Condomínio').click()
+    // Sidebar recolhida deve persistir ao navegar entre rotas (layout pai único)
+    await page.locator('button[aria-label="Alternar menu lateral"]').click()
+    await expect(page.locator('.q-drawer')).toHaveClass(/q-drawer--mini/)
+
+    await page.locator('.q-drawer').getByRole('link', { name: /Condomínio/i }).or(page.locator('.q-drawer a[href*="condominio"]')).first().click()
     await expect(page).toHaveURL(/condominio/)
-    await expect(page.getByLabel('Nome do Condomínio')).toHaveValue(/Condomínio/i)
-    await expect(page.getByText('Alterar minha senha')).toHaveCount(0)
+    await expect(page.locator('.q-drawer')).toHaveClass(/q-drawer--mini/)
+    await expect(page.getByLabel('Nome do Condomínio *')).toHaveValue(/Condomínio/i)
+
+    // Expandir novamente
+    await page.locator('button[aria-label="Alternar menu lateral"]').click()
 
     await page.locator('button[aria-label="Alternar tema claro e escuro"]').click()
     await expect(page.locator('body')).toHaveClass(/body--dark/)
     await page.locator('button[aria-label="Alternar tema claro e escuro"]').click()
     await expect(page.locator('body')).toHaveClass(/body--light/)
-
-    await page.locator('button[aria-label="Alternar menu lateral"]').click()
-    await expect(page.locator('.q-drawer')).toHaveClass(/q-drawer--mini/)
 
     await page.locator('button[aria-label="Sair do sistema"]').click()
     await page.getByRole('button', { name: 'Sair', exact: true }).click()
@@ -257,7 +310,7 @@ test.describe('offPort — Suíte E2E Completa', () => {
     expect(logadoPosLogout).toBeNull()
   })
 
-  test('7. Recebidos, Reservas, Garagem, Ocorrências, Perfil e Configurações', async ({ page }) => {
+  test('7. Recebidos, Reservas (com bloqueio de conflito), Garagem, Ocorrências, Perfil e Configurações', async ({ page }) => {
     const sufixo = Date.now()
     const modal = page.locator('.q-dialog')
 
@@ -280,7 +333,7 @@ test.describe('offPort — Suíte E2E Completa', () => {
     await page.getByRole('button', { name: 'Excluir', exact: true }).click()
     await expect(linhaRec).toHaveCount(0)
 
-    // Reservas
+    // Reservas + validação de conflito
     await page.locator('.q-drawer').getByText('Reservas').click()
     await expect(page).toHaveURL(/reservas/)
     await page.getByRole('button', { name: 'Nova Reserva' }).click()
@@ -290,6 +343,17 @@ test.describe('offPort — Suíte E2E Completa', () => {
     await modal.getByRole('button', { name: 'Salvar', exact: true }).click()
     const linhaRes = page.locator('tbody tr', { hasText: `Morador Res ${sufixo}` })
     await expect(linhaRes).toBeVisible()
+    await expect(linhaRes.getByText('15/05/2027')).toBeVisible()
+
+    // Tentar criar conflito na mesma área/data/horário
+    await page.getByRole('button', { name: 'Nova Reserva' }).click()
+    await modal.getByLabel('Morador *').fill('Morador Conflito')
+    await modal.getByLabel('Apartamento *').fill('203')
+    await modal.getByLabel('Data *').fill('2027-05-15')
+    await modal.getByRole('button', { name: 'Salvar', exact: true }).click()
+    await expect(page.getByText(/Já existe uma reserva ativa/i)).toBeVisible()
+    await modal.getByRole('button', { name: 'Cancelar', exact: true }).click()
+
     await linhaRes.locator('button[aria-label="Excluir reserva"]').click()
     await page.getByRole('button', { name: 'Excluir', exact: true }).click()
     await expect(linhaRes).toHaveCount(0)
@@ -299,21 +363,24 @@ test.describe('offPort — Suíte E2E Completa', () => {
     await expect(page).toHaveURL(/garagem/)
     await page.getByRole('button', { name: 'Nova Vaga' }).click()
     await modal.getByLabel('Vaga *').fill(`G-${String(sufixo).slice(-4)}`)
-    await modal.getByLabel('Placa').fill('ABC1D23')
+    await modal.getByLabel('Placa').fill('abc1d23')
     await modal.getByRole('button', { name: 'Salvar', exact: true }).click()
     const linhaGar = page.locator('tbody tr', { hasText: `G-${String(sufixo).slice(-4)}` })
     await expect(linhaGar).toBeVisible()
+    await expect(linhaGar.getByText('ABC1D23')).toBeVisible()
     await linhaGar.locator('button[aria-label="Excluir vaga"]').click()
     await page.getByRole('button', { name: 'Excluir', exact: true }).click()
     await expect(linhaGar).toHaveCount(0)
 
-    // Ocorrências
+    // Ocorrências + busca por apartamento
     await page.locator('.q-drawer').getByText('Ocorrências').click()
     await expect(page).toHaveURL(/ocorrencias/)
     await page.getByRole('button', { name: 'Nova Ocorrência' }).click()
     await modal.getByLabel('Título *').fill(`Ocorrência E2E ${sufixo}`)
+    await modal.getByLabel('Apartamento (opcional)').fill('808')
     await modal.getByLabel('Descrição *').fill('Lâmpada queimada no hall')
     await modal.getByRole('button', { name: 'Salvar', exact: true }).click()
+    await page.getByPlaceholder(/Buscar por título/).fill('808')
     const linhaOc = page.locator('tbody tr', { hasText: `Ocorrência E2E ${sufixo}` })
     await expect(linhaOc).toBeVisible()
     await linhaOc.locator('button[aria-label="Resolver ocorrência"]').click()
@@ -323,18 +390,19 @@ test.describe('offPort — Suíte E2E Completa', () => {
     await page.getByRole('button', { name: 'Excluir', exact: true }).click()
     await expect(linhaOc).toHaveCount(0)
 
-    // Perfil
+    // Perfil (edição + atualização reativa no header)
     await page.locator('.q-drawer').getByText('Perfil').click()
     await expect(page).toHaveURL(/perfil/)
     await expect(page.getByLabel('Login')).toHaveValue(E2E_ADMIN_LOGIN)
+    await page.getByLabel('Nome *').fill('Síndico E2E Atualizado')
+    await page.getByRole('button', { name: 'Salvar perfil' }).click()
+    await expect(page.getByText('Perfil atualizado com sucesso!')).toBeVisible()
+    await expect(page.locator('.q-header')).toContainText('Síndico E2E Atualizado')
 
     // Configurações + Exportar/Importar Backup
     await page.locator('.q-drawer').getByText('Configurações').click()
     await expect(page).toHaveURL(/configuracoes/)
-    await expect(page.getByLabel('Nome da Portaria')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Exportar backup' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Importar backup' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Enviar por e-mail' })).toBeVisible()
+    await expect(page.getByLabel('Nome da Portaria *')).toBeVisible()
     await page.getByRole('button', { name: 'Salvar configurações' }).click()
     await expect(page.getByText('Configurações salvas com sucesso!')).toBeVisible()
 

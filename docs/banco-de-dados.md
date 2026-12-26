@@ -30,6 +30,7 @@ erDiagram
     TEXT turno
     TEXT empresa
     TEXT observacao
+    INTEGER token_version
     TEXT data_criacao
     TEXT data_edicao
   }
@@ -52,9 +53,22 @@ erDiagram
     TEXT tipo
     INTEGER qtd_apartamento
     INTEGER qtd_bloco
+    TEXT garagem
+    INTEGER qtd_vaga
     TEXT sindico
+    TEXT telefone_sindico
+    TEXT email_sindico
     TEXT telefone_condominio
     TEXT email_condominio
+    TEXT administradora
+    TEXT telefone_administradora
+    TEXT email_administradora
+    TEXT seguranca
+    TEXT telefone_seguranca
+    TEXT email_seguranca
+    TEXT servicos_gerais
+    TEXT telefone_servicos_gerais
+    TEXT email_servicos_gerais
     TEXT observacao
     TEXT data_criacao
     TEXT data_edicao

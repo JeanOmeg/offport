@@ -13,6 +13,7 @@ export interface IUsuario {
   turno: string
   empresa: string
   observacao?: string
+  token_version?: number
   data_criacao: string
   data_edicao?: string
 }

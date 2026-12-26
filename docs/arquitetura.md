@@ -62,8 +62,9 @@ sequenceDiagram
 ## 3. Camadas do Projeto
 
 ### 3.1. Electron (`src-electron/electron-main.ts`)
-- Em produção (`app.isPackaged`), copia `db.sqlite` de `process.resourcesPath` para `app.getPath('userData')` se ainda não existir e injeta `DB_STORAGE_PATH`.
-- Aguarda `await iniciarServidor()` antes de criar a janela e exibe a `BrowserWindow` em `ready-to-show` (tamanho mínimo `1024x680`).
+- Garante instância única (`app.requestSingleInstanceLock()`), bloqueia popups (`setWindowOpenHandler`) e navegação externa (`will-navigate`), configura `sandbox: true`, `contextIsolation: true`, `nodeIntegration: false`, `webSecurity: true` e aplica CSP via `onHeadersReceived`.
+- Em produção (`app.isPackaged`), copia `db.sqlite` de `process.resourcesPath` para `app.getPath('userData')` se ainda não existir, injeta `DB_STORAGE_PATH` e executa migrações de runtime + `PRAGMA foreign_keys = ON` + `WAL` antes de abrir a janela.
+- Aguarda `await iniciarServidor()` (idempotente) antes de criar a janela, exibe `dialog.showErrorBox` em caso de falha e executa graceful shutdown (`fecharServidor()`) em `before-quit`.
 - `quasar.config.js` usa `vueRouterMode: 'hash'` no modo Electron para compatibilidade total com `file://`.
 
 ### 3.2. Frontend (`src/`)
@@ -72,9 +73,9 @@ sequenceDiagram
 - **HTTP (`src/boot/axios.ts`):** interceptor de request anexa `Authorization: Bearer <token>`; interceptor de response trata `401` limpando o `LocalStorage` e redirecionando para `/`.
 
 ### 3.3. Backend (`src-backend/`)
-- **Middlewares (`src-backend/middlewares/auth-middleware.ts`):** `autenticarMiddleware` e `autorizarPerfisMiddleware`.
-- **Token (`src-backend/util/auth-token.ts`):** assinatura HMAC-SHA256 com `crypto.timingSafeEqual`, expiração de 24h e revogação em memória no `POST /logout`.
-- **Segurança:** Express escuta apenas em `127.0.0.1`, senhas e credenciais SMTP nunca são expostas em respostas HTTP, allowlists explícitas contra mass-assignment e restauração de backup transacional (`db.transaction`).
+- **Middlewares (`src-backend/middlewares/auth-middleware.ts`):** `autenticarMiddleware` (valida HMAC + `token_version` no banco), `autorizarPerfisMiddleware` e `rateLimitLoginMiddleware`.
+- **Token e Criptografia (`src-backend/util/auth-token.ts`, `crypto-util.ts`):** assinatura HMAC-SHA256 com segredo local aleatório persistido em `.offport.secret` (ou `AUTH_SECRET`), `crypto.timingSafeEqual`, expiração de 24h, revogação com limpeza de TTL no `POST /logout` e criptografia AES-256-GCM para `smtp_pass`.
+- **Segurança:** Express escuta apenas em `127.0.0.1` com CORS restrito a origens locais, headers de segurança, error handler global sem vazamento de stack/SQLite, allowlists explícitas contra mass-assignment (inclusive em `/configuracao/restaurar`) e operações críticas em transação (`db.transaction`).
 
 ---
 

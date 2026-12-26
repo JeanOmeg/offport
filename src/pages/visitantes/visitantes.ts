@@ -1,55 +1,18 @@
-import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, defineComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { LocalStorage, useQuasar } from 'quasar'
 import { IColuna } from 'src/interfaces/coluna-interface'
 import { IVisitante } from 'app/src-backend/interfaces/visitante/visitante-interface'
 import { IFiltroVisitante } from 'app/src-backend/interfaces/visitante/filtro-visitante-interface'
-import { msg_visitante, exibirNotificação } from 'src/utils/loading-notify-utils'
+import { msg_visitante, exibirNotificacao } from 'src/utils/loading-notify-utils'
 import visitanteSalvarService from 'src/services/visitantes/visitante-salvar-service'
 import visitanteListarTodosService from 'src/services/visitantes/visitante-listar-todos-service'
 import visitanteDeletarService from 'src/services/visitantes/visitante-deletar-service'
 import visitanteFiltrarService from 'src/services/visitantes/visitante-filtrar-service'
-
-function paraInputDateTimeLocal (valor?: string | null): string {
-  if (!valor) {
-    return ''
-  }
-  const data = new Date(valor)
-  if (Number.isNaN(data.getTime())) {
-    return valor
-  }
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${data.getFullYear()}-${pad(data.getMonth() + 1)}-${pad(data.getDate())}T${pad(data.getHours())}:${pad(data.getMinutes())}`
-}
-
-function formatarDataExibicao (valor?: string | null): string {
-  if (!valor) {
-    return '—'
-  }
-  const data = new Date(valor)
-  if (Number.isNaN(data.getTime())) {
-    return valor
-  }
-  return data.toLocaleString('pt-BR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  })
-}
+import { compararDatas, formatarDataHoraBr, paraDatetimeLocal } from 'src/utils/date-utils'
+import { mascaraTelefoneDinamica, regraInteiroPositivo } from 'src/utils/validadores'
 
 export default defineComponent({
   name: 'visitantes',
-
-  watch: {
-    'visitante_cadastro.garagem': {
-      handler () {
-        if (this.visitante_cadastro.garagem === 'Não') {
-          this.visitante_cadastro.vaga = ''
-        }
-      }
-    }
-  },
 
   setup () {
     const $q = useQuasar()
@@ -65,6 +28,15 @@ export default defineComponent({
     const visualizar = ref(false)
     const opcoes_garagem = ref(['Sim', 'Não'])
     const input_busca_rapida = ref<any>(null)
+
+    watch(
+      () => visitante_cadastro.value.garagem,
+      (valor) => {
+        if (valor === 'Não') {
+          visitante_cadastro.value.vaga = ''
+        }
+      }
+    )
 
     const paginacao_inicial = {
       sortBy: 'data_entrada',
@@ -90,8 +62,8 @@ export default defineComponent({
       },
       { name: 'morador', label: 'Autorizado por', align: 'left', field: (row: IVisitante) => row.morador || '—', sortable: true },
       { name: 'controlador', label: 'Controlador', align: 'left', field: (row: IVisitante) => row.controlador || '—', sortable: true },
-      { name: 'data_entrada', label: 'Entrada', align: 'left', field: (row: IVisitante) => row.data_entrada, format: (val: string) => formatarDataExibicao(val), sortable: true },
-      { name: 'data_saida', label: 'Saída', align: 'left', field: (row: IVisitante) => row.data_saida, format: (val: string) => formatarDataExibicao(val), sortable: true },
+      { name: 'data_entrada', label: 'Entrada', align: 'left', field: (row: IVisitante) => row.data_entrada, format: (val: string) => formatarDataHoraBr(val), sortable: true, sort: compararDatas },
+      { name: 'data_saida', label: 'Saída', align: 'left', field: (row: IVisitante) => row.data_saida, format: (val: string) => formatarDataHoraBr(val), sortable: true, sort: compararDatas },
       { name: 'acoes', label: 'Ações', align: 'right', field: (row: IVisitante) => row.id }
     ] as IColuna[])
 
@@ -156,8 +128,8 @@ export default defineComponent({
       carregando_tabela.value = true
       try {
         lista_visitantes.value = await visitanteListarTodosService()
-      } catch (error) {
-        exibirNotificação(msg_visitante.erro_carregar, 'error', 'negative')
+      } catch {
+        exibirNotificacao(msg_visitante.erro_carregar, 'error', 'negative')
       } finally {
         carregando_tabela.value = false
       }
@@ -167,10 +139,18 @@ export default defineComponent({
       carregando_tabela.value = true
       try {
         lista_visitantes.value = await visitanteFiltrarService(filtro)
-      } catch (error) {
-        exibirNotificação(msg_visitante.erro_carregar, 'error', 'negative')
+      } catch {
+        exibirNotificacao(msg_visitante.erro_carregar, 'error', 'negative')
       } finally {
         carregando_tabela.value = false
+      }
+    }
+
+    async function recarregarVisitantes () {
+      if (Object.keys(filtros_avancados_ativos.value).length > 0) {
+        await filtrarVisitante(filtro_visitante.value)
+      } else {
+        await listarTodosVisitantes()
       }
     }
 
@@ -194,11 +174,7 @@ export default defineComponent({
       if (campo) {
         delete filtro_visitante.value[campo]
       }
-      if (Object.keys(filtros_avancados_ativos.value).length === 0) {
-        await listarTodosVisitantes()
-      } else {
-        await filtrarVisitante(filtro_visitante.value)
-      }
+      await recarregarVisitantes()
     }
 
     function abrirNovoVisitante () {
@@ -207,7 +183,7 @@ export default defineComponent({
       visitante_cadastro.value = {
         controlador: nome_logado,
         garagem: 'Não',
-        data_entrada: paraInputDateTimeLocal(new Date().toISOString()),
+        data_entrada: paraDatetimeLocal(new Date().toISOString()),
         observacao: ''
       } as IVisitante
       popup_visitante.value = true
@@ -217,8 +193,8 @@ export default defineComponent({
       visualizar.value = true
       visitante_cadastro.value = {
         ...row,
-        data_entrada: paraInputDateTimeLocal(row.data_entrada),
-        data_saida: paraInputDateTimeLocal(row.data_saida),
+        data_entrada: paraDatetimeLocal(row.data_entrada),
+        data_saida: paraDatetimeLocal(row.data_saida),
         observacao: row.observacao || ''
       }
       popup_visitante.value = true
@@ -228,8 +204,8 @@ export default defineComponent({
       visualizar.value = false
       visitante_cadastro.value = {
         ...row,
-        data_entrada: paraInputDateTimeLocal(row.data_entrada),
-        data_saida: paraInputDateTimeLocal(row.data_saida),
+        data_entrada: paraDatetimeLocal(row.data_entrada),
+        data_saida: paraDatetimeLocal(row.data_saida),
         observacao: row.observacao || ''
       }
       popup_visitante.value = true
@@ -239,11 +215,11 @@ export default defineComponent({
       salvando.value = true
       try {
         await visitanteSalvarService({ ...visitante })
-        await listarTodosVisitantes()
-        exibirNotificação(msg_visitante.visitante_salvo, 'check_circle', 'positive')
+        await recarregarVisitantes()
+        exibirNotificacao(msg_visitante.visitante_salvo, 'check_circle', 'positive')
         fecharModal()
-      } catch (error) {
-        exibirNotificação(msg_visitante.erro_salvar, 'error', 'negative')
+      } catch (error: any) {
+        exibirNotificacao(error?.response?.data?.erro || msg_visitante.erro_salvar, 'error', 'negative')
       } finally {
         salvando.value = false
       }
@@ -257,15 +233,18 @@ export default defineComponent({
         ok: { label: 'Confirmar saída', color: 'positive', unelevated: true, noCaps: true },
         persistent: true
       }).onOk(async () => {
+        carregando_tabela.value = true
         try {
           await visitanteSalvarService({
             ...row,
             data_saida: new Date().toISOString()
           })
-          await listarTodosVisitantes()
-          exibirNotificação('Saída registrada com sucesso!', 'check_circle', 'positive')
-        } catch (error) {
-          exibirNotificação('Não foi possível registrar a saída.', 'error', 'negative')
+          await recarregarVisitantes()
+          exibirNotificacao('Saída registrada com sucesso!', 'check_circle', 'positive')
+        } catch (error: any) {
+          exibirNotificacao(error?.response?.data?.erro || 'Não foi possível registrar a saída.', 'error', 'negative')
+        } finally {
+          carregando_tabela.value = false
         }
       })
     }
@@ -286,10 +265,10 @@ export default defineComponent({
       carregando_tabela.value = true
       try {
         await visitanteDeletarService(id)
-        await listarTodosVisitantes()
-        exibirNotificação(msg_visitante.visitante_deletado, 'check_circle', 'positive')
-      } catch (error) {
-        exibirNotificação(msg_visitante.erro_deletar, 'error', 'negative')
+        await recarregarVisitantes()
+        exibirNotificacao(msg_visitante.visitante_deletado, 'check_circle', 'positive')
+      } catch (error: any) {
+        exibirNotificacao(error?.response?.data?.erro || msg_visitante.erro_deletar, 'error', 'negative')
       } finally {
         carregando_tabela.value = false
       }
@@ -302,10 +281,14 @@ export default defineComponent({
     }
 
     function lidarAtalhosTeclado (event: KeyboardEvent) {
+      const alvo = event.target as HTMLElement | null
+      const em_campo_texto = Boolean(
+        alvo && (alvo.tagName === 'INPUT' || alvo.tagName === 'TEXTAREA' || alvo.isContentEditable)
+      )
       if (event.ctrlKey && event.key.toLowerCase() === 'k') {
         event.preventDefault()
         input_busca_rapida.value?.focus()
-      } else if (event.ctrlKey && event.key.toLowerCase() === 'n' && !popup_visitante.value) {
+      } else if (event.ctrlKey && event.key.toLowerCase() === 'n' && !popup_visitante.value && !em_campo_texto) {
         event.preventDefault()
         abrirNovoVisitante()
       }
@@ -340,7 +323,10 @@ export default defineComponent({
       opcoes_garagem,
       paginacao_inicial,
       input_busca_rapida,
+      mascaraTelefoneDinamica,
+      regraInteiroPositivo,
       listarTodosVisitantes,
+      recarregarVisitantes,
       filtrarVisitante,
       limparFiltros,
       removerFiltroAvancado,

@@ -21,7 +21,7 @@ export function pararLoading () {
   Loading.hide()
 }
 
-export function exibirNotificação (msg: string, icone: string, cor: string) {
+export function exibirNotificacao (msg: string, icone: string, cor: string) {
   Notify.create({
     message: msg,
     icon: icone,
@@ -30,3 +30,5 @@ export function exibirNotificação (msg: string, icone: string, cor: string) {
     timeout: 3000
   })
 }
+
+export const exibirNotificação = exibirNotificacao

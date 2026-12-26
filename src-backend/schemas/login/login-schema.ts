@@ -1,4 +1,4 @@
-import { IUsuario } from 'app/src-backend/interfaces/usuario/usuario-interface'
+import { IUsuario } from '../../interfaces/usuario/usuario-interface'
 import { LoginModel } from '../../models/login/login-model'
 
 export class LoginSchema {
@@ -7,13 +7,12 @@ export class LoginSchema {
   }
 
   async logarUsuario (login: IUsuario): Promise<any> {
-    return await LoginModel.create({
+    const criado = await LoginModel.create({
       id_tipo_usuario: login.id_tipo_usuario,
       id_usuario: login.id,
       login: login.login
-    }, {
-      raw: true
     })
+    return criado.get ? criado.get({ plain: true }) : criado
   }
 }
 

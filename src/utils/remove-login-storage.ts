@@ -2,6 +2,7 @@ import { LocalStorage, QVueGlobals } from 'quasar'
 import { Router } from 'vue-router'
 import { api } from 'boot/axios'
 import { IUsuarioStorageString } from '../interfaces/usuario-storage-interface'
+import { sincronizarSessao } from './use-sessao'
 
 const notificacao = 'Sessão encerrada!'
 const local_storage: IUsuarioStorageString = {
@@ -14,13 +15,19 @@ const local_storage: IUsuarioStorageString = {
   nome: 'nome'
 }
 
-function limparSessaoLocal () {
+export function limparSessaoLocal (): void {
   for (const key of Object.values(local_storage)) {
     LocalStorage.remove(key)
   }
+  sincronizarSessao()
 }
 
-export async function removeLoginStorage ($q: QVueGlobals, router: Router, logado: boolean = true, sair: boolean = false): Promise<void> {
+export async function removeLoginStorage (
+  $q: QVueGlobals,
+  router: Router,
+  logado: boolean = true,
+  sair: boolean = false
+): Promise<void> {
   const usuario_logado = Boolean(LocalStorage.getItem('logado'))
   const token = LocalStorage.getItem('token') as string | null
 

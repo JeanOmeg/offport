@@ -1,16 +1,25 @@
 import { LocalStorage } from 'quasar'
 import { IUsuarioStorage } from 'src/interfaces/usuario-storage-interface'
+import { sincronizarSessao } from './use-sessao'
 
-export async function setLoginStorage (data: IUsuarioStorage): Promise<void> {
-  LocalStorage.remove('tela_login')
+const CHAVES_PERMITIDAS: Array<keyof IUsuarioStorage> = [
+  'token',
+  'refresh_token',
+  'id_tipo_usuario',
+  'id_usuario',
+  'logado',
+  'login',
+  'nome'
+]
 
-  if (!data.logado) {
-    data.logado = true
+export async function setLoginStorage (data: Partial<IUsuarioStorage>): Promise<void> {
+  const copia: Partial<IUsuarioStorage> = { ...data, logado: true }
+
+  for (const key of CHAVES_PERMITIDAS) {
+    if (copia[key] !== undefined && copia[key] !== null) {
+      LocalStorage.set(key, copia[key])
+    }
   }
 
-  const usuario_storage = Object.keys(data) as (keyof IUsuarioStorage)[]
-
-  for (const key of usuario_storage) {
-    LocalStorage.set(key, data[key])
-  }
+  sincronizarSessao()
 }

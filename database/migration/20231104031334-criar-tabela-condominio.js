@@ -25,11 +25,11 @@ module.exports = {
         allowNull: false
       },
       cidade: {
-        type: Sequelize.INTEGER,
+        type: Sequelize.TEXT,
         allowNull: false
       },
       estado: {
-        type: Sequelize.INTEGER,
+        type: Sequelize.TEXT,
         allowNull: false
       },
       tipo: {
@@ -99,7 +99,7 @@ module.exports = {
       data_criacao: {
         type: Sequelize.TEXT,
         allowNull: false,
-        defaultValue: new Date()
+        defaultValue: Sequelize.literal("(strftime('%Y-%m-%dT%H:%M:%fZ','now'))")
       },
       data_edicao: {
         type: Sequelize.TEXT

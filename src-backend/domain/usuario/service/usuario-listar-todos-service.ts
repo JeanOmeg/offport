@@ -1,6 +1,9 @@
-import { IUsuario } from 'app/src-backend/interfaces/usuario/usuario-interface'
-import { UsuarioSchema } from 'app/src-backend/schemas/usuario/usuario-schema'
+import { IUsuario } from '../../../interfaces/usuario/usuario-interface'
+import { UsuarioSchema } from '../../../schemas/usuario/usuario-schema'
 
-export async function usuarioListarTodosService (usuario_schema: UsuarioSchema): Promise<IUsuario[]> {
-  return await usuario_schema.listarTodos()
+export async function usuarioListarTodosService (
+  usuario_schema: UsuarioSchema,
+  paginacao?: { limit?: number; offset?: number }
+): Promise<IUsuario[]> {
+  return await usuario_schema.listarTodos(paginacao)
 }

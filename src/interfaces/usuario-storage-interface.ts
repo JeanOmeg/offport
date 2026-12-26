@@ -4,6 +4,7 @@ export interface IUsuarioStorage {
   id_tipo_usuario: number
   id_usuario: number
   logado: boolean
+  login?: string
   nome: string
 }
 

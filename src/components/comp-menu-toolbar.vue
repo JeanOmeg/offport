@@ -21,7 +21,7 @@
       <q-badge color='blue-grey-7' text-color='blue-grey-2' label='Em breve' rounded />
     </q-item-section>
 
-    <q-tooltip anchor='center right' self='center left' :offset='[10, 0]'>
+    <q-tooltip v-if='mini || em_breve' anchor='center right' self='center left' :offset='[10, 0]'>
       {{ em_breve ? `${title} (Em breve)` : title }}
     </q-tooltip>
   </q-item>

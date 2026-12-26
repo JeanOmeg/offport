@@ -3,9 +3,12 @@
 A API é executada pelo Express em `src-backend/app_server.ts` (vinculada exclusivamente a `127.0.0.1:8080`) e montada em `src-backend/route/index.routes.ts`.
 
 - **Base URL:** `http://127.0.0.1:8080` (ou `http://localhost:8080`).
-- **Formato:** `application/json` (limite de payload `20mb` para restauração de backup).
-- **Autenticação:** todas as rotas de negócio exigem header `Authorization: Bearer <token>` (token HMAC-SHA256 emitido em `POST /login` com validade de 24h e revogação em `POST /logout`).
+- **Formato:** `application/json` (limite padrão `1mb`, e `20mb` exclusivo para `POST /configuracao/restaurar`).
+- **Segurança:** CORS restrito a origens locais, `x-powered-by` desabilitado, headers `X-Content-Type-Options: nosniff` e `X-Frame-Options: DENY`, rate limiting em `POST /login` (`429`).
+- **Autenticação:** todas as rotas de negócio (incluindo `POST /logout`) exigem header `Authorization: Bearer <token>` (token HMAC-SHA256 com `token_version` validado em banco, validade de 24h e revogação com TTL).
 - **Autorização:** rotas administrativas exigem perfil `Síndico` (`id_tipo_usuario = 2`), retornando `403` para Controladores.
+- **Status HTTP:** `201 Created` em criações `POST`, `400` em validação, `401` em sessão ausente/expirada, `403` em permissão insuficiente, `404` em recurso inexistente, `409` em conflito/duplicidade, `429` em excesso de tentativas de login.
+- **Paginação opcional:** rotas de listagem aceitam `?pagina=1&limite=50` (máx. `200`).
 
 ---
 
@@ -33,13 +36,13 @@ A API é executada pelo Express em `src-backend/app_server.ts` (vinculada exclus
 | --- | --- | --- | --- |
 | `GET` | `/usuario/me` | Autenticado | Retorna dados do usuário logado (sem `senha`) |
 | `PUT` | `/usuario/me` | Autenticado | Atualiza dados pessoais do usuário logado |
-| `PUT` | `/usuario/alterar-senha` | Autenticado | Altera a própria senha validando `{ senha_atual, nova_senha }` |
-| `GET` | `/usuario` | Síndico | Lista todos os usuários (sem o campo `senha`) |
-| `POST` | `/usuario/cadastro` | Síndico | Cadastra novo controlador/síndico (valida duplicidade por `email` ou `login`) |
-| `PUT` | `/usuario/:id` | Síndico | Edita usuário existente |
-| `PUT` | `/usuario/:id/alterar-senha` | Síndico | Define nova senha diretamente para outro usuário (`{ nova_senha }`) |
-| `PUT` | `/usuario/:id/resetar-senha` | Síndico | Redefine a senha do usuário para `SENHA_PADRAO` (`123456`) |
-| `DELETE` | `/usuario/:id` | Síndico | Remove registros em `login` e exclui o usuário (bloqueia autoexclusão) |
+| `PUT` | `/usuario/alterar-senha` | Autenticado | Altera a própria senha validando `{ senha_atual, nova_senha }`, invalida tokens antigos via `token_version` e retorna `{ ok: true, token }` renovado |
+| `GET` | `/usuario` | Síndico | Lista todos os usuários (sem `senha` e `token_version`) |
+| `POST` | `/usuario/cadastro` | Síndico | Cadastra novo controlador/síndico (`201`, valida duplicidade por `email`, `login` ou `telefone` -> `409`) |
+| `PUT` | `/usuario/:id` | Síndico | Edita usuário existente (`404` se inexistente) |
+| `PUT` | `/usuario/:id/alterar-senha` | Síndico | Define nova senha diretamente para outro usuário (`{ nova_senha }`, mínimo 6 caracteres) e invalida sessões anteriores |
+| `PUT` | `/usuario/:id/resetar-senha` | Síndico | Gera nova senha temporária aleatória para o usuário (`{ ok: true, senha_padrao }`) e invalida sessões anteriores |
+| `DELETE` | `/usuario/:id` | Síndico | Remove registros em `login` e exclui o usuário em transação (bloqueia autoexclusão -> `400`) |
 
 ---
 
@@ -86,8 +89,8 @@ A API é executada pelo Express em `src-backend/app_server.ts` (vinculada exclus
 | --- | --- | --- | --- |
 | `GET` | `/condominio` | Autenticado | Retorna os dados do condomínio (leitura liberada para Controladores) |
 | `PUT` | `/condominio/:id` | Síndico | Atualiza dados do condomínio |
-| `GET` | `/configuracao` | Autenticado | Retorna configurações do sistema (com `smtp_pass_configurada`, sem expor `smtp_pass`) |
-| `PUT` | `/configuracao` | Síndico | Salva parâmetros da portaria e credenciais SMTP |
+| `GET` | `/configuracao` | Autenticado | Retorna parâmetros operacionais; metadados SMTP (`smtp_host`, `smtp_port`, `smtp_user`, `smtp_pass_configurada`) são retornados apenas para Síndico (nunca expõe `smtp_pass`) |
+| `PUT` | `/configuracao` | Síndico | Salva parâmetros da portaria e credenciais SMTP (criptografando `smtp_pass` com AES-256-GCM no SQLite) |
 | `GET` | `/configuracao/backup` | Síndico | Exporta backup completo em JSON |
 | `POST` | `/configuracao/restaurar` | Síndico | Restaura backup JSON de forma transacional (preservando usuários/logins) |
 | `POST` | `/configuracao/backup/enviar-email` | Síndico | Envia backup JSON em anexo para o e-mail do síndico via SMTP (`503` se offline) |

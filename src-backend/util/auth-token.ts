@@ -1,18 +1,25 @@
 import crypto from 'crypto'
+import { obterSegredoAplicacao } from './crypto-util'
 
 export interface ITokenPayload {
   id_usuario: number
   id_tipo_usuario: number
   login: string
   nome: string
+  token_version?: number
   exp: number
 }
 
-const tokens_revogados = new Set<string>()
+const tokens_revogados = new Map<string, number>()
 const DURACAO_TOKEN_MS = 24 * 60 * 60 * 1000
 
-function obterSegredo (): string {
-  return process.env.AUTH_SECRET || 'offport-local-secret-key-v1'
+function limparTokensExpirados (): void {
+  const agora = Date.now()
+  for (const [token, exp] of tokens_revogados.entries()) {
+    if (agora > exp) {
+      tokens_revogados.delete(token)
+    }
+  }
 }
 
 function base64UrlEncode (valor: string): string {
@@ -29,14 +36,15 @@ function base64UrlDecode (valor: string): string {
   return Buffer.from(normalizado, 'base64').toString('utf8')
 }
 
-export function gerarToken (dados: Omit<ITokenPayload, 'exp'>): string {
+export function gerarToken (dados: Omit<ITokenPayload, 'exp'>, duracao_ms = DURACAO_TOKEN_MS): string {
   const payload: ITokenPayload = {
     ...dados,
-    exp: Date.now() + DURACAO_TOKEN_MS
+    token_version: Number(dados.token_version || 1),
+    exp: Date.now() + duracao_ms
   }
   const corpo = base64UrlEncode(JSON.stringify(payload))
   const assinatura = crypto
-    .createHmac('sha256', obterSegredo())
+    .createHmac('sha256', obterSegredoAplicacao())
     .update(corpo)
     .digest('base64')
     .replace(/=/g, '')
@@ -47,7 +55,12 @@ export function gerarToken (dados: Omit<ITokenPayload, 'exp'>): string {
 }
 
 export function verificarToken (token: string): ITokenPayload | null {
-  if (!token || tokens_revogados.has(token)) {
+  if (!token || typeof token !== 'string') {
+    return null
+  }
+
+  limparTokensExpirados()
+  if (tokens_revogados.has(token)) {
     return null
   }
 
@@ -57,8 +70,12 @@ export function verificarToken (token: string): ITokenPayload | null {
   }
 
   const [corpo, assinatura_recebida] = partes
+  if (!corpo || !assinatura_recebida) {
+    return null
+  }
+
   const assinatura_esperada = crypto
-    .createHmac('sha256', obterSegredo())
+    .createHmac('sha256', obterSegredoAplicacao())
     .update(corpo)
     .digest('base64')
     .replace(/=/g, '')
@@ -83,7 +100,13 @@ export function verificarToken (token: string): ITokenPayload | null {
 }
 
 export function revogarToken (token: string): void {
-  if (token) {
-    tokens_revogados.add(token)
+  const payload = verificarToken(token)
+  if (payload) {
+    limparTokensExpirados()
+    tokens_revogados.set(token, payload.exp)
   }
+}
+
+export function limparTokensRevogados (): void {
+  tokens_revogados.clear()
 }

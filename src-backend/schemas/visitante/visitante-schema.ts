@@ -2,23 +2,36 @@ import { Op } from 'sequelize'
 import { IVisitante } from '../../interfaces/visitante/visitante-interface'
 import { IFiltroVisitante } from '../../interfaces/visitante/filtro-visitante-interface'
 import { VisitanteModel } from '../../models/visitante/visitante-model'
+import { AppError } from '../../util/app-error'
+import {
+  normalizarDataIso,
+  sanitizarTexto,
+  sanitizarTextoOpcional,
+  validarIdPositivo,
+  validarInteiroPositivo
+} from '../../util/validacao-util'
 
 function extrairCamposVisitante (dados: IVisitante) {
+  const data_entrada = normalizarDataIso(dados.data_entrada, 'Data de entrada', false) || new Date().toISOString()
+  const data_saida = normalizarDataIso(dados.data_saida, 'Data de saída', false)
+  if (data_saida && Date.parse(data_saida) < Date.parse(data_entrada)) {
+    throw new AppError(400, 'A data de saída não pode ser anterior à data de entrada.')
+  }
+
+  const garagem = sanitizarTexto(dados.garagem || 'Não', 20) || 'Não'
   return {
-    nome: String(dados.nome || '').trim(),
-    documento: String(dados.documento || '').trim(),
-    morador: String(dados.morador || '').trim(),
-    controlador: String(dados.controlador || '').trim(),
-    contato: String(dados.contato || '').trim(),
-    apartamento: dados.apartamento !== undefined && dados.apartamento !== null && String(dados.apartamento) !== ''
-      ? Number(dados.apartamento)
-      : null,
-    bloco: dados.bloco ? String(dados.bloco).trim() : null,
-    garagem: dados.garagem ? String(dados.garagem).trim() : 'Não',
-    vaga: dados.garagem === 'Não' ? null : (dados.vaga ? String(dados.vaga).trim() : null),
-    data_entrada: dados.data_entrada ? String(dados.data_entrada) : new Date().toISOString(),
-    data_saida: dados.data_saida ? String(dados.data_saida) : null,
-    observacao: dados.observacao ? String(dados.observacao) : ''
+    nome: sanitizarTexto(dados.nome, 150),
+    documento: sanitizarTexto(dados.documento, 40),
+    morador: sanitizarTexto(dados.morador, 150),
+    controlador: sanitizarTexto(dados.controlador, 150),
+    contato: sanitizarTexto(dados.contato, 30),
+    apartamento: validarInteiroPositivo(dados.apartamento, 'Apartamento', false),
+    bloco: sanitizarTextoOpcional(dados.bloco, 30),
+    garagem,
+    vaga: garagem === 'Não' ? null : sanitizarTextoOpcional(dados.vaga, 30),
+    data_entrada,
+    data_saida,
+    observacao: sanitizarTexto(dados.observacao, 1000)
   }
 }
 
@@ -37,26 +50,26 @@ export class VisitanteSchema {
   }
 
   async editarVisitante (dados_edicao: IVisitante): Promise<IVisitante> {
-    const id = Number(dados_edicao.id)
+    const id = validarIdPositivo(dados_edicao.id)
+    const existente = await VisitanteModel.findByPk(id, { raw: true })
+    if (!existente) {
+      throw new AppError(404, 'Visitante não encontrado.')
+    }
+
     const payload = {
       ...extrairCamposVisitante(dados_edicao),
       data_edicao: new Date().toISOString()
     }
 
-    await VisitanteModel.update(payload, {
-      where: { id }
-    })
-
+    await VisitanteModel.update(payload, { where: { id } })
     const atualizado = await VisitanteModel.findByPk(id, { raw: true })
-    if (!atualizado) {
-      throw new Error('Visitante não encontrado')
-    }
     return atualizado as IVisitante
   }
 
-  async listarTodos (): Promise<IVisitante[]> {
+  async listarTodos (paginacao?: { limit?: number; offset?: number }): Promise<IVisitante[]> {
     return await VisitanteModel.findAll({
       order: [['id', 'DESC']],
+      ...(paginacao || {}),
       raw: true
     })
   }
@@ -68,7 +81,7 @@ export class VisitanteSchema {
       where.nome = { [Op.like]: `%${String(filtro.nome).trim()}%` }
     }
     if (filtro.apartamento !== undefined && filtro.apartamento !== null && String(filtro.apartamento).trim() !== '') {
-      where.apartamento = Number(filtro.apartamento)
+      where.apartamento = validarInteiroPositivo(filtro.apartamento, 'Apartamento', false)
     }
     if (filtro.bloco && String(filtro.bloco).trim()) {
       where.bloco = { [Op.like]: `%${String(filtro.bloco).trim()}%` }
@@ -77,10 +90,10 @@ export class VisitanteSchema {
       where.contato = { [Op.like]: `%${String(filtro.contato).trim()}%` }
     }
     if (filtro.data_entrada && String(filtro.data_entrada).trim()) {
-      where.data_entrada = { [Op.gte]: String(filtro.data_entrada).trim() }
+      where.data_entrada = { [Op.gte]: normalizarDataIso(filtro.data_entrada, 'Data de entrada', false) }
     }
     if (filtro.data_saida && String(filtro.data_saida).trim()) {
-      where.data_saida = { [Op.lte]: String(filtro.data_saida).trim() }
+      where.data_saida = { [Op.lte]: normalizarDataIso(filtro.data_saida, 'Data de saída', false) }
     }
 
     return await VisitanteModel.findAll({

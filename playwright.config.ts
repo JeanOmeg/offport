@@ -13,8 +13,8 @@ export default defineConfig({
   workers: 1,
   reporter: [['list'], ['html', { open: 'never', outputFolder: path.join(os.tmpdir(), 'offport-playwright-report') }]],
   use: {
-    baseURL: 'http://localhost:9000',
-    channel: 'chrome',
+    baseURL: process.env.E2E_BASE_URL || 'http://localhost:9000',
+    channel: process.env.PW_CHANNEL || 'chrome',
     headless: true,
     viewport: { width: 1280, height: 800 },
     screenshot: 'only-on-failure',

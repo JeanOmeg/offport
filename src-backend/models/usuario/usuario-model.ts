@@ -9,7 +9,6 @@ export const UsuarioModel = db.define<any, IUsuario>(
     id: {
       type: DataTypes.INTEGER,
       primaryKey: true,
-      unique: true,
       allowNull: false,
       autoIncrement: true
     },
@@ -70,6 +69,11 @@ export const UsuarioModel = db.define<any, IUsuario>(
     },
     observacao: {
       type: DataTypes.TEXT
+    },
+    token_version: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 1
     },
     data_criacao: {
       type: DataTypes.TEXT,

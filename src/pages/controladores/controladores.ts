@@ -1,31 +1,32 @@
 import { computed, defineComponent, onMounted, ref } from 'vue'
 import { LocalStorage, useQuasar } from 'quasar'
+import { useRouter } from 'vue-router'
 import { IColuna } from 'src/interfaces/coluna-interface'
 import { IUsuario } from 'app/src-backend/interfaces/usuario/usuario-interface'
-import { exibirNotificação } from 'src/utils/loading-notify-utils'
+import { exibirNotificacao } from 'src/utils/loading-notify-utils'
+import { carregarCondominioService } from 'src/services/dominio/dominio-service'
 import {
   listarUsuariosService,
   salvarUsuarioService,
   deletarUsuarioService,
-  alterarSenhaService,
   alterarSenhaUsuarioService,
   resetarSenhaUsuarioService
 } from 'src/services/usuarios/usuario-service'
+import { formatarTelefone, mascaraTelefoneDinamica, regraEmail, regraSenhaMinima } from 'src/utils/validadores'
 
 export default defineComponent({
   name: 'controladores',
 
   setup () {
     const $q = useQuasar()
+    const router = useRouter()
     const lista_usuarios = ref([] as IUsuario[])
     const usuario_form = ref({} as IUsuario)
+    const nome_condominio = ref('')
     const busca_rapida = ref('')
     const carregando = ref(false)
     const salvando = ref(false)
     const popup_usuario = ref(false)
-    const popup_senha = ref(false)
-    const salvando_senha = ref(false)
-    const senha_form = ref({ atual: '', nova: '', confirmacao: '' })
     const popup_senha_usuario = ref(false)
     const salvando_senha_usuario = ref(false)
     const mostrar_senha_alvo = ref(false)
@@ -45,7 +46,7 @@ export default defineComponent({
       { name: 'nome', required: true, label: 'Nome', align: 'left', field: (row: IUsuario) => row.nome, sortable: true },
       { name: 'login', label: 'Login', align: 'left', field: (row: IUsuario) => row.login, sortable: true },
       { name: 'email', label: 'E-mail', align: 'left', field: (row: IUsuario) => row.email, sortable: true },
-      { name: 'telefone', label: 'Telefone', align: 'left', field: (row: IUsuario) => row.telefone },
+      { name: 'telefone', label: 'Telefone', align: 'left', field: (row: IUsuario) => formatarTelefone(row.telefone) },
       { name: 'turno', label: 'Turno', align: 'left', field: (row: IUsuario) => row.turno || '—' },
       { name: 'acoes', label: 'Ações', align: 'right', field: (row: IUsuario) => row.id }
     ] as IColuna[])
@@ -61,12 +62,14 @@ export default defineComponent({
       })
     })
 
+    const total_usuarios = computed(() => lista_usuarios.value.length)
+
     const total_controladores = computed(() => {
-      return usuarios_filtrados.value.filter((u) => Number(u.id_tipo_usuario) === 1).length
+      return lista_usuarios.value.filter((u) => Number(u.id_tipo_usuario) === 1).length
     })
 
     const total_sindicos = computed(() => {
-      return usuarios_filtrados.value.filter((u) => Number(u.id_tipo_usuario) === 2).length
+      return lista_usuarios.value.filter((u) => Number(u.id_tipo_usuario) === 2).length
     })
 
     async function carregarUsuarios () {
@@ -74,7 +77,7 @@ export default defineComponent({
       try {
         lista_usuarios.value = await listarUsuariosService()
       } catch (error: any) {
-        exibirNotificação(error?.response?.data?.erro || 'Erro ao carregar usuários!', 'error', 'negative')
+        exibirNotificacao(error?.response?.data?.erro || 'Erro ao carregar usuários!', 'error', 'negative')
       } finally {
         carregando.value = false
       }
@@ -87,7 +90,7 @@ export default defineComponent({
         id_tipo_usuario: 1,
         funcao: 'Controlador de Acesso',
         turno: 'Seg a Sex, 08:00 às 17:00',
-        empresa: 'Condomínio Terra Nova',
+        empresa: nome_condominio.value || '',
         bairro: '',
         cidade: '',
         observacao: ''
@@ -113,10 +116,10 @@ export default defineComponent({
       try {
         await salvarUsuarioService({ ...usuario_form.value })
         await carregarUsuarios()
-        exibirNotificação('Usuário salvo com sucesso!', 'check_circle', 'positive')
+        exibirNotificacao('Usuário salvo com sucesso!', 'check_circle', 'positive')
         fecharModal()
       } catch (error: any) {
-        exibirNotificação(error?.response?.data?.erro || 'Erro ao salvar usuário!', 'error', 'negative')
+        exibirNotificacao(error?.response?.data?.erro || 'Erro ao salvar usuário!', 'error', 'negative')
       } finally {
         salvando.value = false
       }
@@ -134,9 +137,9 @@ export default defineComponent({
         try {
           await deletarUsuarioService(Number(row.id))
           await carregarUsuarios()
-          exibirNotificação('Usuário excluído com sucesso!', 'check_circle', 'positive')
+          exibirNotificacao('Usuário excluído com sucesso!', 'check_circle', 'positive')
         } catch (error: any) {
-          exibirNotificação(error?.response?.data?.erro || 'Erro ao excluir usuário!', 'error', 'negative')
+          exibirNotificacao(error?.response?.data?.erro || 'Erro ao excluir usuário!', 'error', 'negative')
         } finally {
           carregando.value = false
         }
@@ -149,23 +152,8 @@ export default defineComponent({
       usuario_form.value = {} as IUsuario
     }
 
-    function abrirModalSenha () {
-      senha_form.value = { atual: '', nova: '', confirmacao: '' }
-      popup_senha.value = true
-    }
-
-    async function alterarMinhaSenha () {
-      salvando_senha.value = true
-      try {
-        await alterarSenhaService(senha_form.value.atual, senha_form.value.nova)
-        popup_senha.value = false
-        senha_form.value = { atual: '', nova: '', confirmacao: '' }
-        exibirNotificação('Senha alterada com sucesso!', 'check_circle', 'positive')
-      } catch (error: any) {
-        exibirNotificação(error?.response?.data?.erro || 'Erro ao alterar senha!', 'error', 'negative')
-      } finally {
-        salvando_senha.value = false
-      }
+    function irParaAlterarSenha () {
+      router.push('/perfil')
     }
 
     function abrirModalSenhaUsuario (row: IUsuario) {
@@ -180,9 +168,9 @@ export default defineComponent({
       try {
         await alterarSenhaUsuarioService(Number(usuario_senha_alvo.value.id), senha_usuario_form.value.nova)
         popup_senha_usuario.value = false
-        exibirNotificação(`Senha de ${usuario_senha_alvo.value.nome} alterada com sucesso!`, 'check_circle', 'positive')
+        exibirNotificacao(`Senha de ${usuario_senha_alvo.value.nome} alterada com sucesso!`, 'check_circle', 'positive')
       } catch (error: any) {
-        exibirNotificação(error?.response?.data?.erro || 'Erro ao alterar senha do usuário!', 'error', 'negative')
+        exibirNotificacao(error?.response?.data?.erro || 'Erro ao alterar senha do usuário!', 'error', 'negative')
       } finally {
         salvando_senha_usuario.value = false
       }
@@ -191,28 +179,36 @@ export default defineComponent({
     function confirmarResetSenha (row: IUsuario) {
       $q.dialog({
         title: 'Resetar senha',
-        message: `Deseja resetar a senha de "${row.nome}" (${row.login}) para a senha padrão do sistema?`,
+        message: `Deseja gerar uma nova senha temporária para "${row.nome}" (${row.login})?`,
         cancel: { label: 'Cancelar', flat: true, noCaps: true },
         ok: { label: 'Resetar senha', color: 'warning', unelevated: true, noCaps: true },
         persistent: true
       }).onOk(async () => {
         try {
           const resp = await resetarSenhaUsuarioService(Number(row.id))
-          exibirNotificação(`Senha de ${row.nome} resetada para "${resp.senha_padrao}"!`, 'check_circle', 'positive')
+          exibirNotificacao(`Nova senha temporária de ${row.nome}: "${resp.senha_padrao}"`, 'check_circle', 'positive')
         } catch (error: any) {
-          exibirNotificação(error?.response?.data?.erro || 'Erro ao resetar senha!', 'error', 'negative')
+          exibirNotificacao(error?.response?.data?.erro || 'Erro ao resetar senha!', 'error', 'negative')
         }
       })
     }
 
     onMounted(async () => {
-      await carregarUsuarios()
+      await Promise.all([
+        carregarUsuarios(),
+        carregarCondominioService()
+          .then((c) => {
+            if (c?.nome) nome_condominio.value = c.nome
+          })
+          .catch(() => null)
+      ])
     })
 
     return {
       colunas,
       lista_usuarios,
       usuarios_filtrados,
+      total_usuarios,
       total_controladores,
       total_sindicos,
       usuario_form,
@@ -220,9 +216,6 @@ export default defineComponent({
       carregando,
       salvando,
       popup_usuario,
-      popup_senha,
-      salvando_senha,
-      senha_form,
       popup_senha_usuario,
       salvando_senha_usuario,
       mostrar_senha_alvo,
@@ -232,6 +225,9 @@ export default defineComponent({
       mostrar_senha,
       opcoes_perfil,
       id_usuario_logado,
+      mascaraTelefoneDinamica,
+      regraEmail,
+      regraSenhaMinima,
       carregarUsuarios,
       abrirNovoUsuario,
       visualizarUsuario,
@@ -239,8 +235,7 @@ export default defineComponent({
       salvarUsuario,
       confirmarExclusao,
       fecharModal,
-      abrirModalSenha,
-      alterarMinhaSenha,
+      irParaAlterarSenha,
       abrirModalSenhaUsuario,
       salvarSenhaUsuario,
       confirmarResetSenha

@@ -100,10 +100,13 @@
                 <q-icon name='lock' color='secondary' />
               </template>
               <template #append>
-                <q-icon
-                  :name='mostrar_senha ? "visibility_off" : "visibility"'
-                  class='cursor-pointer'
-                  aria-label='Mostrar ou ocultar senha'
+                <q-btn
+                  flat
+                  round
+                  dense
+                  size='sm'
+                  :icon='mostrar_senha ? "visibility_off" : "visibility"'
+                  :aria-label='mostrar_senha ? "Ocultar senha" : "Mostrar senha"'
                   @click='mostrar_senha = !mostrar_senha'
                 />
               </template>

@@ -71,6 +71,10 @@ body.body--dark .offport-card {
 body.body--dark .offport-kpi-card {
   background-color: #131c31;
   border-color: rgba(148, 163, 184, 0.14);
+
+  .q-avatar {
+    background-color: rgba(56, 189, 248, 0.14) !important;
+  }
 }
 
 // MODAIS RESPONSIVOS
@@ -99,9 +103,6 @@ body.body--dark .offport-dialog-card {
     font-size: 0.8rem;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    position: sticky;
-    top: 0;
-    z-index: 1;
   }
 
   tbody tr {
@@ -221,6 +222,6 @@ body.body--dark .offport-sticky-actions {
   min-width: 120px;
 }
 
-.card-princial {
+.card-principal {
   border-radius: 12px;
 }

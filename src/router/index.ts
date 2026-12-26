@@ -1,5 +1,5 @@
 import { route } from 'quasar/wrappers'
-import { LocalStorage } from 'quasar'
+import { LocalStorage, Notify } from 'quasar'
 import {
   createMemoryHistory,
   createRouter,
@@ -22,17 +22,27 @@ export default route(function () {
   })
 
   Router.beforeEach((to, _from, next) => {
-    const requer_auth = Boolean(to.meta?.requiresAuth)
+    const requer_auth = to.matched.some((record) => Boolean(record.meta?.requiresAuth))
     const logado = Boolean(LocalStorage.getItem('logado') && LocalStorage.getItem('token'))
     const tipo_usuario = Number(LocalStorage.getItem('id_tipo_usuario'))
+
+    if (to.name === 'login-page' && logado) {
+      return next({ name: 'dashboard' })
+    }
 
     if (requer_auth && !logado) {
       return next({ name: 'login-page' })
     }
 
-    const perfis = to.meta?.roles as number[] | undefined
+    const perfis = to.matched.find((record) => Array.isArray(record.meta?.roles))?.meta?.roles as number[] | undefined
     if (perfis && perfis.length > 0 && !perfis.includes(tipo_usuario)) {
-      return next({ name: 'visitantes' })
+      Notify.create({
+        message: 'Acesso restrito ao perfil Síndico.',
+        icon: 'block',
+        color: 'warning',
+        position: 'top-right'
+      })
+      return next({ name: 'dashboard' })
     }
 
     return next()

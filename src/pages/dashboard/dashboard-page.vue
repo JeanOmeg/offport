@@ -7,7 +7,7 @@
             Painel da Portaria
           </div>
           <div class='text-body2 text-grey-6'>
-            Visão geral em tempo real do condomínio.
+            Resumo operacional do condomínio.
           </div>
         </div>
         <div class='col-12 col-sm-auto row items-center q-gutter-sm'>
@@ -18,13 +18,23 @@
 
       <div class='row q-col-gutter-md'>
         <div class='col-12 col-sm-6 col-lg-3'>
-          <q-card flat class='offport-kpi-card full-height q-pa-md cursor-pointer' @click='$router.push("/visitantes")'>
+          <q-card
+            flat
+            role='button'
+            tabindex='0'
+            aria-label='Abrir Controle de Visitantes'
+            class='offport-kpi-card full-height q-pa-md cursor-pointer'
+            @click='$router.push("/visitantes")'
+            @keydown.enter='$router.push("/visitantes")'
+            @keydown.space.prevent='$router.push("/visitantes")'
+          >
             <div class='row items-center justify-between no-wrap full-height'>
               <div>
                 <div class='text-caption text-grey-6 text-uppercase text-weight-medium'>
                   Visitantes presentes
                 </div>
-                <div class='text-h4 text-weight-bold text-positive q-mt-xs'>
+                <q-skeleton v-if='carregando && !carregado_uma_vez' type='text' width='48px' height='40px' class='q-mt-xs' />
+                <div v-else class='text-h4 text-weight-bold text-positive q-mt-xs'>
                   {{ resumo.visitantes_presentes }}
                 </div>
                 <div class='text-caption text-grey-6'>
@@ -37,13 +47,23 @@
         </div>
 
         <div class='col-12 col-sm-6 col-lg-3'>
-          <q-card flat class='offport-kpi-card full-height q-pa-md cursor-pointer' @click='$router.push("/prestadores")'>
+          <q-card
+            flat
+            role='button'
+            tabindex='0'
+            aria-label='Abrir Prestadores de Serviço'
+            class='offport-kpi-card full-height q-pa-md cursor-pointer'
+            @click='$router.push("/prestadores")'
+            @keydown.enter='$router.push("/prestadores")'
+            @keydown.space.prevent='$router.push("/prestadores")'
+          >
             <div class='row items-center justify-between no-wrap full-height'>
               <div>
                 <div class='text-caption text-grey-6 text-uppercase text-weight-medium'>
                   Prestadores ativos
                 </div>
-                <div class='text-h4 text-weight-bold text-warning q-mt-xs'>
+                <q-skeleton v-if='carregando && !carregado_uma_vez' type='text' width='48px' height='40px' class='q-mt-xs' />
+                <div v-else class='text-h4 text-weight-bold text-warning q-mt-xs'>
                   {{ resumo.prestadores_ativos }}
                 </div>
                 <div class='text-caption text-grey-6'>
@@ -56,13 +76,23 @@
         </div>
 
         <div class='col-12 col-sm-6 col-lg-3'>
-          <q-card flat class='offport-kpi-card full-height q-pa-md cursor-pointer' @click='$router.push("/moradores")'>
+          <q-card
+            flat
+            role='button'
+            tabindex='0'
+            aria-label='Abrir Cadastro de Moradores'
+            class='offport-kpi-card full-height q-pa-md cursor-pointer'
+            @click='$router.push("/moradores")'
+            @keydown.enter='$router.push("/moradores")'
+            @keydown.space.prevent='$router.push("/moradores")'
+          >
             <div class='row items-center justify-between no-wrap full-height'>
               <div>
                 <div class='text-caption text-grey-6 text-uppercase text-weight-medium'>
                   Moradores
                 </div>
-                <div class='text-h4 text-weight-bold text-secondary q-mt-xs'>
+                <q-skeleton v-if='carregando && !carregado_uma_vez' type='text' width='48px' height='40px' class='q-mt-xs' />
+                <div v-else class='text-h4 text-weight-bold text-secondary q-mt-xs'>
                   {{ resumo.total_moradores }}
                 </div>
                 <div class='text-caption text-grey-6'>
@@ -81,7 +111,8 @@
                 <div class='text-caption text-grey-6 text-uppercase text-weight-medium'>
                   Equipe da portaria
                 </div>
-                <div class='text-h4 text-weight-bold q-mt-xs'>
+                <q-skeleton v-if='carregando && !carregado_uma_vez' type='text' width='48px' height='40px' class='q-mt-xs' />
+                <div v-else class='text-h4 text-weight-bold q-mt-xs'>
                   {{ resumo.total_usuarios }}
                 </div>
                 <div class='text-caption text-grey-6'>
@@ -103,7 +134,10 @@
               </div>
               <q-btn flat dense no-caps color='secondary' label='Ver todos' to='/visitantes' icon-right='arrow_forward' />
             </div>
-            <q-list separator>
+            <div v-if='carregando && !carregado_uma_vez' class='q-gutter-y-sm q-py-sm'>
+              <q-skeleton v-for='n in 3' :key='n' type='QItem' />
+            </div>
+            <q-list v-else separator>
               <q-item v-for='v in resumo.ultimos_visitantes' :key='v.id' class='q-px-xs'>
                 <q-item-section avatar>
                   <q-avatar size='34px' :color='v.data_saida ? "blue-grey-5" : "positive"' text-color='white' icon='person' />
@@ -113,7 +147,7 @@
                     {{ v.nome }}
                   </q-item-label>
                   <q-item-label caption>
-                    Apto {{ v.apartamento || '—' }} · Bl. {{ v.bloco || '—' }} · Autorizado por {{ v.morador }}
+                    Apto {{ v.apartamento || '—' }} · Bl. {{ v.bloco || '—' }} · Autorizado por {{ v.morador || '—' }}
                   </q-item-label>
                 </q-item-section>
                 <q-item-section side>
@@ -152,13 +186,14 @@
 <script lang="ts">
 import { defineComponent, onMounted, ref } from 'vue'
 import { carregarDashboardService, IDashboardResumo } from 'src/services/dominio/dominio-service'
-import { exibirNotificação } from 'src/utils/loading-notify-utils'
+import { exibirNotificacao } from 'src/utils/loading-notify-utils'
 
 export default defineComponent({
   name: 'dashboard-page',
 
   setup () {
     const carregando = ref(false)
+    const carregado_uma_vez = ref(false)
     const resumo = ref<IDashboardResumo>({
       total_visitantes: 0,
       visitantes_presentes: 0,
@@ -175,9 +210,10 @@ export default defineComponent({
       try {
         resumo.value = await carregarDashboardService()
       } catch {
-        exibirNotificação('Erro ao carregar resumo da portaria', 'error', 'negative')
+        exibirNotificacao('Erro ao carregar resumo da portaria', 'error', 'negative')
       } finally {
         carregando.value = false
+        carregado_uma_vez.value = true
       }
     }
 
@@ -185,6 +221,7 @@ export default defineComponent({
 
     return {
       carregando,
+      carregado_uma_vez,
       resumo,
       carregarResumo
     }

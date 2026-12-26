@@ -138,11 +138,11 @@
                 <q-input class='col-12 col-sm-6 col-md-4' outlined dense v-model='filtro_visitante.bloco' type='text' label='Bloco' clearable />
                 <q-input class='col-12 col-sm-6 col-md-4' outlined dense v-model='filtro_visitante.data_entrada' type='datetime-local' stack-label label='Data de Entrada' clearable />
                 <q-input class='col-12 col-sm-6 col-md-4' outlined dense v-model='filtro_visitante.data_saida' type='datetime-local' stack-label label='Data de Saída' clearable />
-                <q-input class='col-12 col-sm-6 col-md-4' outlined dense v-model='filtro_visitante.contato' type='text' mask='(##) ##### - ####' unmasked-value label='Telefone' clearable />
+                <q-input class='col-12 col-sm-6 col-md-4' outlined dense v-model='filtro_visitante.contato' type='text' :mask='mascaraTelefoneDinamica(filtro_visitante.contato)' unmasked-value label='Telefone' clearable />
               </div>
 
               <div class='row justify-end q-gutter-sm q-mt-sm'>
-                <q-btn flat no-caps color='grey-7' icon='filter_alt_off' label='Limpar filtros' @click='limparFiltros' />
+                <q-btn flat no-caps :color='$q.dark.isActive ? "grey-4" : "grey-7"' icon='filter_alt_off' label='Limpar filtros' @click='limparFiltros' />
                 <q-btn unelevated no-caps color='primary' icon='search' label='Pesquisar' type='submit' :loading='carregando_tabela' />
               </div>
             </q-form>
@@ -369,7 +369,7 @@
                 v-model='visitante_cadastro.contato'
                 type='text'
                 label='Telefone *'
-                mask='(##) ##### - ####'
+                :mask='mascaraTelefoneDinamica(visitante_cadastro.contato)'
                 unmasked-value
                 lazy-rules
                 :readonly='visualizar'
@@ -380,10 +380,12 @@
                 class='col-12 col-sm-6 col-md-4'
                 outlined
                 dense
-                v-model='visitante_cadastro.apartamento'
+                v-model.number='visitante_cadastro.apartamento'
                 type='number'
                 label='Apartamento'
+                lazy-rules
                 :readonly='visualizar'
+                :rules='[ regraInteiroPositivo(false) ]'
               />
               <q-input
                 class='col-12 col-sm-6 col-md-4'
@@ -458,7 +460,9 @@
                 type='datetime-local'
                 label='Data de Saída'
                 clearable
+                lazy-rules
                 :readonly='visualizar'
+                :rules="[ (val) => (!val || !visitante_cadastro.data_entrada || val >= visitante_cadastro.data_entrada) || 'Saída deve ser posterior à entrada' ]"
               />
 
               <q-input
@@ -479,7 +483,7 @@
 
           <q-card-actions align='right' class='q-pa-md q-gutter-sm'>
             <template v-if='visualizar'>
-              <q-btn flat no-caps color='grey-7' label='Fechar' @click='fecharModal' />
+              <q-btn flat no-caps :color='$q.dark.isActive ? "grey-4" : "grey-7"' label='Fechar' @click='fecharModal' />
               <q-btn
                 unelevated
                 no-caps
@@ -490,7 +494,7 @@
               />
             </template>
             <template v-else>
-              <q-btn flat no-caps color='grey-7' label='Cancelar' :disable='salvando' @click='fecharModal' />
+              <q-btn flat no-caps :color='$q.dark.isActive ? "grey-4" : "grey-7"' label='Cancelar' :disable='salvando' @click='fecharModal' />
               <q-btn
                 unelevated
                 no-caps

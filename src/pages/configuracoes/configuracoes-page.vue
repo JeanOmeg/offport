@@ -10,14 +10,14 @@
         </div>
       </div>
 
-      <q-card flat class='offport-card q-pa-lg'>
+      <q-card flat class='offport-card q-pa-lg relative-position'>
         <div class='text-subtitle1 text-weight-bold q-mb-md'>
           Parâmetros da Portaria
         </div>
         <q-form @submit='salvar'>
           <div class='row q-col-gutter-md'>
-            <q-input class='col-12 col-sm-6' outlined dense v-model='config.nome_portaria' label='Nome da Portaria' />
-            <q-input class='col-12 col-sm-6' outlined dense v-model='config.tempo_alerta_horas' type='number' label='Tempo de alerta de permanência (horas)' />
+            <q-input class='col-12 col-sm-6' outlined dense v-model='config.nome_portaria' label='Nome da Portaria *' lazy-rules :rules="[ (v) => (v && v.trim().length > 0) || 'Informe o nome da portaria' ]" />
+            <q-input class='col-12 col-sm-6' outlined dense v-model.number='config.tempo_alerta_horas' type='number' label='Tempo de alerta de permanência (horas) *' lazy-rules :rules='[ regraInteiroPositivo(true, "Informe entre 1 e 720 horas", 720) ]' />
             <q-input class='col-12' outlined dense v-model='config.areas_comuns' label='Áreas comuns disponíveis para reserva (separadas por vírgula)' />
             <div class='col-12 col-sm-6'>
               <q-toggle v-model='config.exigir_documento_visitante' label='Exigir documento no cadastro de visitante' color='primary' />
@@ -35,9 +35,9 @@
           </div>
 
           <div class='row q-col-gutter-md'>
-            <q-input class='col-12 col-sm-6' outlined dense v-model='config.email_backup_destino' type='email' label='E-mail do Síndico (destino do backup)' placeholder='sindico@condominio.com' />
+            <q-input class='col-12 col-sm-6' outlined dense v-model='config.email_backup_destino' type='email' label='E-mail do Síndico (destino do backup)' placeholder='sindico@condominio.com' lazy-rules :rules='[ regraEmail(false) ]' />
             <q-input class='col-12 col-sm-4' outlined dense v-model='config.smtp_host' label='Servidor SMTP' placeholder='smtp.gmail.com' />
-            <q-input class='col-12 col-sm-2' outlined dense v-model='config.smtp_port' type='number' label='Porta' placeholder='587' />
+            <q-input class='col-12 col-sm-2' outlined dense v-model.number='config.smtp_port' type='number' label='Porta' placeholder='587' lazy-rules :rules='[ regraInteiroPositivo(false, "Porta entre 1 e 65535", 65535) ]' />
             <q-input class='col-12 col-sm-5' outlined dense v-model='config.smtp_user' label='Usuário / E-mail remetente' placeholder='portaria@gmail.com' />
             <q-input
               class='col-12 col-sm-5'
@@ -48,7 +48,15 @@
               :label='config.smtp_pass_configurada ? "Senha SMTP (já configurada — digite para alterar)" : "Senha SMTP / Senha de App"'
             >
               <template #append>
-                <q-icon :name='mostrar_smtp_pass ? "visibility_off" : "visibility"' class='cursor-pointer' @click='mostrar_smtp_pass = !mostrar_smtp_pass' />
+                <q-btn
+                  flat
+                  round
+                  dense
+                  size='sm'
+                  :icon='mostrar_smtp_pass ? "visibility_off" : "visibility"'
+                  :aria-label='mostrar_smtp_pass ? "Ocultar senha SMTP" : "Mostrar senha SMTP"'
+                  @click='mostrar_smtp_pass = !mostrar_smtp_pass'
+                />
               </template>
             </q-input>
             <div class='col-12 col-sm-2 flex items-center'>
@@ -57,9 +65,10 @@
           </div>
 
           <div class='row justify-end q-mt-md'>
-            <q-btn unelevated no-caps color='primary' icon='save' label='Salvar configurações' type='submit' :loading='salvando' />
+            <q-btn unelevated no-caps color='primary' icon='save' label='Salvar configurações' type='submit' :loading='salvando' :disable='carregando' />
           </div>
         </q-form>
+        <q-inner-loading :showing='carregando' />
       </q-card>
 
       <q-card flat class='offport-card q-pa-lg'>
@@ -91,7 +100,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, onMounted, ref } from 'vue'
+import { computed, defineComponent, onMounted, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import {
   carregarConfiguracaoService,
@@ -100,7 +109,9 @@ import {
   importarBackupService,
   enviarBackupEmailService
 } from 'src/services/dominio/modulos-service'
-import { exibirNotificação } from 'src/utils/loading-notify-utils'
+import { exibirNotificacao } from 'src/utils/loading-notify-utils'
+import { dataLocalHojeISO } from 'src/utils/date-utils'
+import { regraEmail, regraInteiroPositivo } from 'src/utils/validadores'
 
 export default defineComponent({
   name: 'configuracoes-page',
@@ -120,6 +131,8 @@ export default defineComponent({
       smtp_pass: '',
       smtp_pass_configurada: false
     })
+    const snapshot_salvo = ref('')
+    const carregando = ref(false)
     const salvando = ref(false)
     const exportando = ref(false)
     const importando = ref(false)
@@ -127,7 +140,23 @@ export default defineComponent({
     const mostrar_smtp_pass = ref(false)
     const input_backup = ref<HTMLInputElement | null>(null)
 
+    function serializarSmtp (obj: any): string {
+      return JSON.stringify({
+        email_backup_destino: obj.email_backup_destino || '',
+        smtp_host: obj.smtp_host || '',
+        smtp_port: Number(obj.smtp_port) || 587,
+        smtp_secure: Boolean(obj.smtp_secure),
+        smtp_user: obj.smtp_user || '',
+        smtp_pass: obj.smtp_pass || ''
+      })
+    }
+
+    const smtp_nao_salvo = computed(() => {
+      return Boolean(snapshot_salvo.value) && serializarSmtp(config.value) !== snapshot_salvo.value
+    })
+
     async function carregar () {
+      carregando.value = true
       try {
         const dados = await carregarConfiguracaoService()
         config.value = {
@@ -136,8 +165,11 @@ export default defineComponent({
           smtp_secure: Boolean(dados.smtp_secure),
           smtp_pass: ''
         }
+        snapshot_salvo.value = serializarSmtp(config.value)
       } catch {
-        exibirNotificação('Erro ao carregar configurações', 'error', 'negative')
+        exibirNotificacao('Erro ao carregar configurações', 'error', 'negative')
+      } finally {
+        carregando.value = false
       }
     }
 
@@ -151,9 +183,10 @@ export default defineComponent({
           smtp_secure: Boolean(atualizada.smtp_secure),
           smtp_pass: ''
         }
-        exibirNotificação('Configurações salvas com sucesso!', 'check_circle', 'positive')
+        snapshot_salvo.value = serializarSmtp(config.value)
+        exibirNotificacao('Configurações salvas com sucesso!', 'check_circle', 'positive')
       } catch (error: any) {
-        exibirNotificação(error?.response?.data?.erro || 'Erro ao salvar configurações', 'error', 'negative')
+        exibirNotificacao(error?.response?.data?.erro || 'Erro ao salvar configurações', 'error', 'negative')
       } finally {
         salvando.value = false
       }
@@ -167,12 +200,12 @@ export default defineComponent({
         const url = URL.createObjectURL(blob)
         const a = document.createElement('a')
         a.href = url
-        a.download = `offport-backup-${new Date().toISOString().slice(0, 10)}.json`
+        a.download = `offport-backup-${dataLocalHojeISO()}.json`
         a.click()
         URL.revokeObjectURL(url)
-        exibirNotificação('Backup exportado com sucesso!', 'check_circle', 'positive')
+        exibirNotificacao('Backup exportado com sucesso!', 'check_circle', 'positive')
       } catch {
-        exibirNotificação('Erro ao exportar backup', 'error', 'negative')
+        exibirNotificacao('Erro ao exportar backup', 'error', 'negative')
       } finally {
         exportando.value = false
       }
@@ -204,25 +237,29 @@ export default defineComponent({
           try {
             await importarBackupService(dados)
             await carregar()
-            exibirNotificação('Backup restaurado com sucesso!', 'check_circle', 'positive')
+            exibirNotificacao('Backup restaurado com sucesso!', 'check_circle', 'positive')
           } catch (error: any) {
-            exibirNotificação(error?.response?.data?.erro || 'Erro ao restaurar backup', 'error', 'negative')
+            exibirNotificacao(error?.response?.data?.erro || 'Erro ao restaurar backup', 'error', 'negative')
           } finally {
             importando.value = false
           }
         })
       } catch {
-        exibirNotificação('Arquivo JSON inválido. Selecione um backup gerado pelo offPort.', 'error', 'negative')
+        exibirNotificacao('Arquivo JSON inválido. Selecione um backup gerado pelo offPort.', 'error', 'negative')
       }
     }
 
     async function enviarPorEmail () {
+      if (smtp_nao_salvo.value) {
+        exibirNotificacao('Salve as configurações SMTP antes de enviar o backup por e-mail.', 'warning', 'warning')
+        return
+      }
       enviando_email.value = true
       try {
         const resp = await enviarBackupEmailService(config.value.email_backup_destino)
-        exibirNotificação(`Backup enviado com sucesso para ${resp.destino}!`, 'check_circle', 'positive')
+        exibirNotificacao(`Backup enviado com sucesso para ${resp.destino}!`, 'check_circle', 'positive')
       } catch (error: any) {
-        exibirNotificação(error?.response?.data?.erro || 'Erro ao enviar backup por e-mail', 'error', 'negative')
+        exibirNotificacao(error?.response?.data?.erro || 'Erro ao enviar backup por e-mail', 'error', 'negative')
       } finally {
         enviando_email.value = false
       }
@@ -231,12 +268,15 @@ export default defineComponent({
     onMounted(carregar)
     return {
       config,
+      carregando,
       salvando,
       exportando,
       importando,
       enviando_email,
       mostrar_smtp_pass,
       input_backup,
+      regraEmail,
+      regraInteiroPositivo,
       salvar,
       baixarBackup,
       abrirSeletorBackup,

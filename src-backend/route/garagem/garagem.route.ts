@@ -1,68 +1,83 @@
 import { Router } from 'express'
 import { GaragemModel } from '../../models/garagem/garagem-model'
 import { autenticarMiddleware } from '../../middlewares/auth-middleware'
+import { AppError, tratarErroHttp } from '../../util/app-error'
+import {
+  extrairPaginacao,
+  sanitizarTexto,
+  sanitizarTextoOpcional,
+  validarIdPositivo,
+  validarInteiroPositivo,
+  validarPlacaOpcional,
+  validarTextoObrigatorio
+} from '../../util/validacao-util'
 
 const garagem = Router()
 garagem.use('/garagem', autenticarMiddleware)
 
 function extrairGaragem (dados: any) {
   return {
-    vaga: String(dados.vaga || '').trim(),
-    bloco: dados.bloco ? String(dados.bloco).trim() : null,
-    apartamento: dados.apartamento !== undefined && dados.apartamento !== null && String(dados.apartamento) !== ''
-      ? Number(dados.apartamento)
-      : null,
-    morador: dados.morador ? String(dados.morador).trim() : null,
-    veiculo: dados.veiculo ? String(dados.veiculo).trim() : null,
-    placa: dados.placa ? String(dados.placa).trim().toUpperCase() : null,
-    tipo: String(dados.tipo || 'Morador').trim(),
-    status: String(dados.status || 'Livre').trim(),
-    observacao: dados.observacao ? String(dados.observacao) : ''
+    vaga: validarTextoObrigatorio(dados?.vaga, 'Identificação da vaga', 40),
+    bloco: sanitizarTextoOpcional(dados?.bloco, 30),
+    apartamento: validarInteiroPositivo(dados?.apartamento, 'Apartamento', false),
+    morador: sanitizarTextoOpcional(dados?.morador, 150),
+    veiculo: sanitizarTextoOpcional(dados?.veiculo, 120),
+    placa: validarPlacaOpcional(dados?.placa),
+    tipo: sanitizarTexto(dados?.tipo || 'Morador', 40) || 'Morador',
+    status: sanitizarTexto(dados?.status || 'Livre', 40) || 'Livre',
+    observacao: sanitizarTexto(dados?.observacao, 1000)
   }
 }
 
-garagem.get('/garagem', async (_req, res) => {
+garagem.get('/garagem', async (req, res) => {
   try {
-    const lista = await GaragemModel.findAll({ order: [['vaga', 'ASC']], raw: true })
+    const lista = await GaragemModel.findAll({
+      order: [['vaga', 'ASC']],
+      ...extrairPaginacao(req.query),
+      raw: true
+    })
     return res.status(200).json(lista)
   } catch (error: any) {
-    return res.status(500).json({ erro: error?.message || 'Erro ao listar vagas' })
+    return tratarErroHttp(res, error, 'Erro ao listar vagas.')
   }
 })
 
 garagem.post('/garagem', async (req, res) => {
   try {
     const payload = extrairGaragem(req.body)
-    if (!payload.vaga) return res.status(400).json({ erro: 'Informe o número/identificação da vaga' })
     const criado = await GaragemModel.create({ ...payload, data_criacao: new Date().toISOString() })
-    return res.status(200).json(criado.get ? criado.get({ plain: true }) : criado)
+    return res.status(201).json(criado.get ? criado.get({ plain: true }) : criado)
   } catch (error: any) {
-    return res.status(400).json({ erro: error?.message || 'Erro ao cadastrar vaga' })
+    return tratarErroHttp(res, error, 'Erro ao cadastrar vaga.')
   }
 })
 
 garagem.put('/garagem/:id', async (req, res) => {
   try {
-    const id = Number(req.params.id)
-    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ erro: 'ID inválido' })
+    const id = validarIdPositivo(req.params.id)
+    const existente = await GaragemModel.findByPk(id, { raw: true })
+    if (!existente) {
+      throw new AppError(404, 'Vaga não encontrada.')
+    }
     const payload = extrairGaragem(req.body)
     await GaragemModel.update({ ...payload, data_edicao: new Date().toISOString() }, { where: { id } })
     const atualizado = await GaragemModel.findByPk(id, { raw: true })
-    if (!atualizado) return res.status(404).json({ erro: 'Vaga não encontrada' })
     return res.status(200).json(atualizado)
   } catch (error: any) {
-    return res.status(400).json({ erro: error?.message || 'Erro ao atualizar vaga' })
+    return tratarErroHttp(res, error, 'Erro ao atualizar vaga.')
   }
 })
 
 garagem.delete('/garagem/:id', async (req, res) => {
   try {
-    const id = Number(req.params.id)
+    const id = validarIdPositivo(req.params.id)
     const removidos = await GaragemModel.destroy({ where: { id } })
-    if (!removidos) return res.status(404).json({ erro: 'Vaga não encontrada' })
+    if (!removidos) {
+      throw new AppError(404, 'Vaga não encontrada.')
+    }
     return res.status(200).json({ ok: true, id })
   } catch (error: any) {
-    return res.status(400).json({ erro: error?.message || 'Erro ao excluir vaga' })
+    return tratarErroHttp(res, error, 'Erro ao excluir vaga.')
   }
 })
 

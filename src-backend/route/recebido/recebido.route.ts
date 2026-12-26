@@ -1,71 +1,86 @@
-import { Router } from 'express'
+import { Router, Response } from 'express'
 import { RecebidoModel } from '../../models/recebido/recebido-model'
-import { autenticarMiddleware } from '../../middlewares/auth-middleware'
+import { AuthenticatedRequest, autenticarMiddleware } from '../../middlewares/auth-middleware'
+import { AppError, tratarErroHttp } from '../../util/app-error'
+import {
+  extrairPaginacao,
+  normalizarDataIso,
+  sanitizarTexto,
+  sanitizarTextoOpcional,
+  validarIdPositivo,
+  validarInteiroPositivo,
+  validarTextoObrigatorio
+} from '../../util/validacao-util'
 
 const recebido = Router()
 recebido.use('/recebido', autenticarMiddleware)
 
-function extrairRecebido (dados: any, usuario_nome: string) {
+function extrairRecebido (dados: any, usuario_nome?: string) {
   return {
-    destinatario: String(dados.destinatario || '').trim(),
-    apartamento: Number(dados.apartamento),
-    bloco: dados.bloco ? String(dados.bloco).trim() : null,
-    descricao: String(dados.descricao || '').trim(),
-    codigo_rastreio: dados.codigo_rastreio ? String(dados.codigo_rastreio).trim() : null,
-    entregador: dados.entregador ? String(dados.entregador).trim() : null,
-    recebido_por: String(dados.recebido_por || usuario_nome || 'Portaria').trim(),
-    status: String(dados.status || 'Aguardando retirada').trim(),
-    retirado_por: dados.retirado_por ? String(dados.retirado_por).trim() : null,
-    data_recebimento: dados.data_recebimento ? String(dados.data_recebimento) : new Date().toISOString(),
-    data_retirada: dados.data_retirada ? String(dados.data_retirada) : null,
-    observacao: dados.observacao ? String(dados.observacao) : ''
+    destinatario: validarTextoObrigatorio(dados?.destinatario, 'Destinatário', 150),
+    apartamento: validarInteiroPositivo(dados?.apartamento, 'Apartamento', true) as number,
+    bloco: sanitizarTextoOpcional(dados?.bloco, 30),
+    descricao: validarTextoObrigatorio(dados?.descricao, 'Descrição', 500),
+    codigo_rastreio: sanitizarTextoOpcional(dados?.codigo_rastreio, 80),
+    entregador: sanitizarTextoOpcional(dados?.entregador, 150),
+    recebido_por: sanitizarTexto(dados?.recebido_por || usuario_nome || 'Portaria', 150) || 'Portaria',
+    status: sanitizarTexto(dados?.status || 'Aguardando retirada', 40) || 'Aguardando retirada',
+    retirado_por: sanitizarTextoOpcional(dados?.retirado_por, 150),
+    data_recebimento: normalizarDataIso(dados?.data_recebimento, 'Data de recebimento', false) || new Date().toISOString(),
+    data_retirada: normalizarDataIso(dados?.data_retirada, 'Data de retirada', false),
+    observacao: sanitizarTexto(dados?.observacao, 1000)
   }
 }
 
-recebido.get('/recebido', async (_req, res) => {
+recebido.get('/recebido', async (req, res) => {
   try {
-    const lista = await RecebidoModel.findAll({ order: [['id', 'DESC']], raw: true })
+    const lista = await RecebidoModel.findAll({
+      order: [['id', 'DESC']],
+      ...extrairPaginacao(req.query),
+      raw: true
+    })
     return res.status(200).json(lista)
   } catch (error: any) {
-    return res.status(500).json({ erro: error?.message || 'Erro ao listar recebidos' })
+    return tratarErroHttp(res, error, 'Erro ao listar recebidos.')
   }
 })
 
-recebido.post('/recebido', async (req: any, res) => {
+recebido.post('/recebido', async (req: AuthenticatedRequest, res: Response) => {
   try {
     const payload = extrairRecebido(req.body, req.usuario?.nome)
-    if (!payload.destinatario || !payload.descricao || !Number.isFinite(payload.apartamento) || payload.apartamento <= 0) {
-      return res.status(400).json({ erro: 'Preencha destinatário, apartamento e descrição' })
-    }
     const criado = await RecebidoModel.create({ ...payload, data_criacao: new Date().toISOString() })
-    return res.status(200).json(criado.get ? criado.get({ plain: true }) : criado)
+    return res.status(201).json(criado.get ? criado.get({ plain: true }) : criado)
   } catch (error: any) {
-    return res.status(400).json({ erro: error?.message || 'Erro ao registrar recebido' })
+    return tratarErroHttp(res, error, 'Erro ao registrar recebido.')
   }
 })
 
-recebido.put('/recebido/:id', async (req: any, res) => {
+recebido.put('/recebido/:id', async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const id = Number(req.params.id)
-    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ erro: 'ID inválido' })
+    const id = validarIdPositivo(req.params.id)
+    const existente = await RecebidoModel.findByPk(id, { raw: true })
+    if (!existente) {
+      throw new AppError(404, 'Registro não encontrado.')
+    }
     const payload = extrairRecebido(req.body, req.usuario?.nome)
     await RecebidoModel.update({ ...payload, data_edicao: new Date().toISOString() }, { where: { id } })
     const atualizado = await RecebidoModel.findByPk(id, { raw: true })
-    if (!atualizado) return res.status(404).json({ erro: 'Registro não encontrado' })
     return res.status(200).json(atualizado)
   } catch (error: any) {
-    return res.status(400).json({ erro: error?.message || 'Erro ao atualizar recebido' })
+    return tratarErroHttp(res, error, 'Erro ao atualizar recebido.')
   }
 })
 
 recebido.delete('/recebido/:id', async (req, res) => {
   try {
-    const id = Number(req.params.id)
+    const id = validarIdPositivo(req.params.id)
     const removidos = await RecebidoModel.destroy({ where: { id } })
-    if (!removidos) return res.status(404).json({ erro: 'Registro não encontrado' })
+    if (!removidos) {
+      throw new AppError(404, 'Registro não encontrado.')
+    }
     return res.status(200).json({ ok: true, id })
   } catch (error: any) {
-    return res.status(400).json({ erro: error?.message || 'Erro ao excluir recebido' })
+    return tratarErroHttp(res, error, 'Erro ao excluir recebido.')
   }
 })
 

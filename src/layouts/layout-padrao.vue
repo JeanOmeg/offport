@@ -7,7 +7,7 @@
   </q-layout>
 </template>
 
-<script>
+<script lang='ts'>
 import { defineComponent } from 'vue'
 import toolbar from '../components/comp-toolbar.vue'
 

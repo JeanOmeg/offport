@@ -16,8 +16,9 @@
     "db:sc": "yarn sequelize seed:create --name ",
     "lint": "eslint src src-backend src-electron --ext .ts,.vue",
     "typecheck": "tsc --noEmit --skipLibCheck",
-    "test:unit": "node --test tests/unit",
+    "test:unit": "tsc -p tsconfig.test.json && node --test tests/unit",
     "test:e2e": "playwright test",
+    "test:e2e:isolated": "node scripts/run-e2e-isolado.js",
     "dev": "yarn quasar dev -m electron",
     "build": "yarn sequelize db:migrate && yarn quasar clean && yarn quasar build -m electron -P always"
   },

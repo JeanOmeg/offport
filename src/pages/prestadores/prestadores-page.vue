@@ -17,11 +17,29 @@
       </div>
 
       <q-card flat class='offport-card q-pa-md'>
-        <q-input v-model='busca' outlined dense clearable placeholder='Buscar por nome, documento, serviço, empresa ou unidade...'>
-          <template #prepend>
-            <q-icon name='search' color='secondary' />
-          </template>
-        </q-input>
+        <div class='row items-center q-col-gutter-sm'>
+          <div class='col-12 col-md'>
+            <q-input v-model='busca' outlined dense clearable placeholder='Buscar por nome, documento, serviço, empresa ou unidade...'>
+              <template #prepend>
+                <q-icon name='search' color='secondary' />
+              </template>
+            </q-input>
+          </div>
+          <div class='col-12 col-md-auto'>
+            <q-btn-toggle
+              v-model='filtro_status'
+              no-caps
+              unelevated
+              spread
+              toggle-color='primary'
+              :options="[
+                { label: 'Todos', value: 'todos' },
+                { label: 'Em serviço', value: 'ativos' },
+                { label: 'Finalizados', value: 'finalizados' }
+              ]"
+            />
+          </div>
+        </div>
       </q-card>
 
       <q-card flat class='offport-card overflow-hidden'>
@@ -32,6 +50,7 @@
           :columns='colunas'
           row-key='id'
           :loading='carregando'
+          :dense='$q.screen.lt.lg'
           :rows-per-page-options='[10, 25, 50]'
           rows-per-page-label='Registros por página'
           :pagination-label='(first, end, total) => `${first}-${end} de ${total} prestadores`'
@@ -65,9 +84,10 @@
             <div class='full-width column items-center justify-center q-pa-xl text-center'>
               <q-icon name='engineering' size='48px' color='grey-5' class='q-mb-sm' />
               <div class='text-subtitle1 text-weight-medium q-mb-sm'>
-                Nenhum prestador registrado
+                {{ tem_filtro ? 'Nenhum prestador encontrado para o filtro aplicado' : 'Nenhum prestador registrado' }}
               </div>
-              <q-btn unelevated no-caps color='primary' icon='engineering' label='Cadastrar prestador' @click='abrirNovo' />
+              <q-btn v-if='tem_filtro' outline no-caps color='secondary' icon='filter_alt_off' label='Limpar filtros' @click='limparFiltros' />
+              <q-btn v-else unelevated no-caps color='primary' icon='engineering' label='Cadastrar prestador' @click='abrirNovo' />
             </div>
           </template>
         </q-table>
@@ -80,7 +100,7 @@
           <div class='text-h6 text-weight-bold'>
             {{ form.id ? 'Editar Prestador' : 'Novo Prestador' }}
           </div>
-          <q-btn flat round dense icon='close' aria-label='Fechar modal' @click='popup = false' />
+          <q-btn flat round dense icon='close' aria-label='Fechar modal' :disable='salvando' @click='fecharModal' />
         </q-card-section>
         <q-separator />
         <q-form @submit='salvar' class='column no-wrap col overflow-hidden'>
@@ -88,20 +108,31 @@
             <div class='row q-col-gutter-md'>
               <q-input class='col-12 col-sm-6 col-md-4' outlined dense v-model='form.nome' label='Nome *' lazy-rules :rules="[ (v) => (v && v.trim().length > 0) || 'Informe o nome' ]" />
               <q-input class='col-12 col-sm-6 col-md-4' outlined dense v-model='form.documento' label='Documento *' lazy-rules :rules="[ (v) => (v && v.trim().length > 0) || 'Informe o documento' ]" />
-              <q-input class='col-12 col-sm-6 col-md-4' outlined dense v-model='form.contato' label='Telefone *' mask='(##) ##### - ####' unmasked-value lazy-rules :rules="[ (v) => (v && v.length >= 10) || 'Informe o telefone' ]" />
+              <q-input class='col-12 col-sm-6 col-md-4' outlined dense v-model='form.contato' label='Telefone *' :mask='mascaraTelefoneDinamica(form.contato)' unmasked-value lazy-rules :rules="[ (v) => (v && v.length >= 10) || 'Informe o telefone' ]" />
               <q-input class='col-12 col-sm-6' outlined dense v-model='form.servico' label='Serviço *' lazy-rules :rules="[ (v) => (v && v.trim().length > 0) || 'Informe o serviço' ]" />
               <q-input class='col-12 col-sm-6' outlined dense v-model='form.empresa' label='Empresa' />
-              <q-input class='col-12 col-sm-4' outlined dense v-model='form.apartamento' type='number' label='Apartamento' />
+              <q-input class='col-12 col-sm-4' outlined dense v-model.number='form.apartamento' type='number' label='Apartamento' lazy-rules :rules='[ regraInteiroPositivo(false) ]' />
               <q-input class='col-12 col-sm-4' outlined dense v-model='form.bloco' label='Bloco' />
               <q-select class='col-12 col-sm-4' outlined dense v-model='form.garagem' :options="['Sim', 'Não']" label='Garagem' />
-              <q-input class='col-12 col-sm-6' outlined dense stack-label v-model='form.data_entrada' type='datetime-local' label='Entrada *' />
-              <q-input class='col-12 col-sm-6' outlined dense stack-label v-model='form.data_saida' type='datetime-local' label='Saída' clearable />
+              <q-input class='col-12 col-sm-6' outlined dense stack-label v-model='form.data_entrada' type='datetime-local' label='Entrada *' lazy-rules :rules="[ (v) => Boolean(v) || 'Informe a data/hora de entrada' ]" />
+              <q-input
+                class='col-12 col-sm-6'
+                outlined
+                dense
+                stack-label
+                v-model='form.data_saida'
+                type='datetime-local'
+                label='Saída'
+                clearable
+                lazy-rules
+                :rules="[ (v) => (!v || !form.data_entrada || v >= form.data_entrada) || 'Saída deve ser posterior à entrada' ]"
+              />
               <q-input class='col-12' outlined dense type='textarea' autogrow v-model='form.observacao' label='Observações' />
             </div>
           </q-card-section>
           <q-separator />
           <q-card-actions align='right' class='q-pa-md q-gutter-sm'>
-            <q-btn flat no-caps color='grey-7' label='Cancelar' @click='popup = false' />
+            <q-btn flat no-caps :color='$q.dark.isActive ? "grey-4" : "grey-7"' label='Cancelar' :disable='salvando' @click='fecharModal' />
             <q-btn unelevated no-caps color='primary' icon='save' label='Salvar' type='submit' :loading='salvando' />
           </q-card-actions>
         </q-form>
@@ -115,22 +146,10 @@ import { computed, defineComponent, onMounted, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { IPrestadorServico } from 'app/src-backend/interfaces/prestador-servico/prestador-servico-interface'
 import { IColuna } from 'src/interfaces/coluna-interface'
-import { exibirNotificação } from 'src/utils/loading-notify-utils'
+import { exibirNotificacao } from 'src/utils/loading-notify-utils'
 import { listarPrestadoresService, salvarPrestadorService, deletarPrestadorService } from 'src/services/dominio/dominio-service'
-
-function paraInputDateTime (valor?: string | null): string {
-  if (!valor) return ''
-  const d = new Date(valor)
-  if (Number.isNaN(d.getTime())) return valor
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
-
-function formatarData (valor?: string | null): string {
-  if (!valor) return '—'
-  const d = new Date(valor)
-  return Number.isNaN(d.getTime()) ? valor : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-}
+import { compararDatas, formatarDataHoraBr, paraDatetimeLocal } from 'src/utils/date-utils'
+import { mascaraTelefoneDinamica, regraInteiroPositivo } from 'src/utils/validadores'
 
 export default defineComponent({
   name: 'prestadores-page',
@@ -140,6 +159,7 @@ export default defineComponent({
     const lista = ref<IPrestadorServico[]>([])
     const form = ref<IPrestadorServico>({} as IPrestadorServico)
     const busca = ref('')
+    const filtro_status = ref('todos')
     const carregando = ref(false)
     const salvando = ref(false)
     const popup = ref(false)
@@ -149,35 +169,52 @@ export default defineComponent({
       { name: 'nome', required: true, label: 'Nome', align: 'left', field: (r: IPrestadorServico) => r.nome, sortable: true },
       { name: 'servico', label: 'Serviço', align: 'left', field: (r: IPrestadorServico) => r.servico, sortable: true },
       { name: 'empresa', label: 'Empresa', align: 'left', field: (r: IPrestadorServico) => r.empresa || '—' },
-      { name: 'data_entrada', label: 'Entrada', align: 'left', field: (r: IPrestadorServico) => formatarData(r.data_entrada) },
-      { name: 'data_saida', label: 'Saída', align: 'left', field: (r: IPrestadorServico) => formatarData(r.data_saida) },
+      { name: 'data_entrada', label: 'Entrada', align: 'left', field: (r: IPrestadorServico) => r.data_entrada, format: (val: string) => formatarDataHoraBr(val), sortable: true, sort: compararDatas },
+      { name: 'data_saida', label: 'Saída', align: 'left', field: (r: IPrestadorServico) => r.data_saida, format: (val: string) => formatarDataHoraBr(val), sortable: true, sort: compararDatas },
       { name: 'acoes', label: 'Ações', align: 'right', field: (r: IPrestadorServico) => r.id }
     ]
 
+    const tem_filtro = computed(() => Boolean((busca.value || '').trim() || filtro_status.value !== 'todos'))
+
     const lista_filtrada = computed(() => {
       const t = (busca.value || '').trim().toLowerCase()
-      if (!t) return lista.value
-      return lista.value.filter((p) => [p.nome, p.documento, p.servico, p.empresa, p.bloco].some((c) => (c || '').toLowerCase().includes(t)))
+      return lista.value.filter((p) => {
+        if (filtro_status.value === 'ativos' && p.data_saida) return false
+        if (filtro_status.value === 'finalizados' && !p.data_saida) return false
+        if (!t) return true
+        return [p.nome, p.documento, p.servico, p.empresa, p.bloco, String(p.apartamento ?? '')]
+          .some((c) => (c || '').toLowerCase().includes(t))
+      })
     })
+
+    function limparFiltros () {
+      busca.value = ''
+      filtro_status.value = 'todos'
+    }
+
+    function fecharModal () {
+      popup.value = false
+      form.value = {} as IPrestadorServico
+    }
 
     async function carregar () {
       carregando.value = true
       try {
         lista.value = await listarPrestadoresService()
       } catch {
-        exibirNotificação('Erro ao carregar prestadores', 'error', 'negative')
+        exibirNotificacao('Erro ao carregar prestadores', 'error', 'negative')
       } finally {
         carregando.value = false
       }
     }
 
     function abrirNovo () {
-      form.value = { garagem: 'Não', data_entrada: paraInputDateTime(new Date().toISOString()), observacao: '' } as IPrestadorServico
+      form.value = { garagem: 'Não', data_entrada: paraDatetimeLocal(new Date().toISOString()), observacao: '' } as IPrestadorServico
       popup.value = true
     }
 
     function editar (row: IPrestadorServico) {
-      form.value = { ...row, data_entrada: paraInputDateTime(row.data_entrada), data_saida: paraInputDateTime(row.data_saida) }
+      form.value = { ...row, data_entrada: paraDatetimeLocal(row.data_entrada), data_saida: paraDatetimeLocal(row.data_saida) }
       popup.value = true
     }
 
@@ -186,10 +223,10 @@ export default defineComponent({
       try {
         await salvarPrestadorService({ ...form.value })
         await carregar()
-        popup.value = false
-        exibirNotificação('Prestador salvo com sucesso!', 'check_circle', 'positive')
+        fecharModal()
+        exibirNotificacao('Prestador salvo com sucesso!', 'check_circle', 'positive')
       } catch (error: any) {
-        exibirNotificação(error?.response?.data?.erro || 'Erro ao salvar prestador', 'error', 'negative')
+        exibirNotificacao(error?.response?.data?.erro || 'Erro ao salvar prestador', 'error', 'negative')
       } finally {
         salvando.value = false
       }
@@ -203,12 +240,15 @@ export default defineComponent({
         ok: { label: 'Confirmar', color: 'positive', unelevated: true, noCaps: true },
         persistent: true
       }).onOk(async () => {
+        carregando.value = true
         try {
           await salvarPrestadorService({ ...row, data_saida: new Date().toISOString() })
           await carregar()
-          exibirNotificação('Saída registrada!', 'check_circle', 'positive')
-        } catch {
-          exibirNotificação('Erro ao registrar saída', 'error', 'negative')
+          exibirNotificacao('Saída registrada!', 'check_circle', 'positive')
+        } catch (error: any) {
+          exibirNotificacao(error?.response?.data?.erro || 'Erro ao registrar saída', 'error', 'negative')
+        } finally {
+          carregando.value = false
         }
       })
     }
@@ -221,19 +261,42 @@ export default defineComponent({
         ok: { label: 'Excluir', color: 'negative', unelevated: true, noCaps: true },
         persistent: true
       }).onOk(async () => {
+        carregando.value = true
         try {
           await deletarPrestadorService(Number(row.id))
           await carregar()
-          exibirNotificação('Prestador excluído!', 'check_circle', 'positive')
-        } catch {
-          exibirNotificação('Erro ao excluir prestador', 'error', 'negative')
+          exibirNotificacao('Prestador excluído!', 'check_circle', 'positive')
+        } catch (error: any) {
+          exibirNotificacao(error?.response?.data?.erro || 'Erro ao excluir prestador', 'error', 'negative')
+        } finally {
+          carregando.value = false
         }
       })
     }
 
     onMounted(carregar)
 
-    return { lista_filtrada, colunas, form, busca, carregando, salvando, popup, carregar, abrirNovo, editar, salvar, registrarSaida, confirmarExclusao }
+    return {
+      lista_filtrada,
+      colunas,
+      form,
+      busca,
+      filtro_status,
+      tem_filtro,
+      carregando,
+      salvando,
+      popup,
+      mascaraTelefoneDinamica,
+      regraInteiroPositivo,
+      limparFiltros,
+      fecharModal,
+      carregar,
+      abrirNovo,
+      editar,
+      salvar,
+      registrarSaida,
+      confirmarExclusao
+    }
   }
 })
 </script>

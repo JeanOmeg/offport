@@ -19,8 +19,9 @@ export async function deletarUsuarioService (id: number): Promise<void> {
   await api.delete(`usuario/${id}`)
 }
 
-export async function alterarSenhaService (senha_atual: string, nova_senha: string): Promise<void> {
-  await api.put('usuario/alterar-senha', { senha_atual, nova_senha })
+export async function alterarSenhaService (senha_atual: string, nova_senha: string): Promise<{ ok: boolean; token?: string }> {
+  const { data } = await api.put('usuario/alterar-senha', { senha_atual, nova_senha })
+  return data
 }
 
 export async function alterarSenhaUsuarioService (id: number, nova_senha: string): Promise<void> {

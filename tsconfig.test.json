@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "CommonJS",
+    "moduleResolution": "node",
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "noImplicitAny": false,
+    "outDir": ".test-build",
+    "rootDir": "src-backend"
+  },
+  "include": [
+    "src-backend/**/*.ts"
+  ]
+}

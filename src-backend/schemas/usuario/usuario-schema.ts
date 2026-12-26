@@ -1,23 +1,24 @@
 import bcrypt from 'bcrypt'
+import crypto from 'crypto'
 import { Op } from 'sequelize'
-import * as dotenv from 'dotenv'
 import { IUsuario } from '../../interfaces/usuario/usuario-interface'
 import { UsuarioModel } from '../../models/usuario/usuario-model'
 import { LoginModel } from '../../models/login/login-model'
-
-dotenv.config()
+import { db } from '../../util/db'
+import { AppError } from '../../util/app-error'
 
 function obterSalt (): number {
   const salt = Number(process.env.SALT)
   return Number.isInteger(salt) && salt >= 4 && salt <= 14 ? salt : 10
 }
 
-function removerSenha (usuario: any): IUsuario {
+function removerCamposSensiveis (usuario: any): IUsuario {
   if (!usuario) {
     return usuario
   }
   const plain = usuario.get ? usuario.get({ plain: true }) : { ...usuario }
   delete plain.senha
+  delete plain.token_version
   return plain as IUsuario
 }
 
@@ -42,12 +43,18 @@ export class UsuarioSchema {
       turno: String(dados_criacao.turno || 'Comercial').trim(),
       empresa: String(dados_criacao.empresa || 'Condomínio').trim(),
       observacao: dados_criacao.observacao ? String(dados_criacao.observacao) : '',
+      token_version: 1,
       data_criacao: new Date().toISOString()
     })
-    return removerSenha(criado)
+    return removerCamposSensiveis(criado)
   }
 
   async editarColaborador (id: number, dados_edicao: Partial<IUsuario>): Promise<IUsuario> {
+    const existente = await UsuarioModel.findByPk(id, { raw: true })
+    if (!existente) {
+      throw new AppError(404, 'Usuário não encontrado.')
+    }
+
     const payload: Record<string, any> = {
       data_edicao: new Date().toISOString()
     }
@@ -61,84 +68,110 @@ export class UsuarioSchema {
       }
     }
 
+    let invalidar_sessoes = false
     if (dados_edicao.senha && String(dados_edicao.senha).trim()) {
       payload.senha = await bcrypt.hash(String(dados_edicao.senha), obterSalt())
+      invalidar_sessoes = true
+    }
+    if (
+      payload.id_tipo_usuario !== undefined &&
+      Number(payload.id_tipo_usuario) !== Number(existente.id_tipo_usuario)
+    ) {
+      invalidar_sessoes = true
+    }
+    if (invalidar_sessoes) {
+      payload.token_version = Number(existente.token_version || 1) + 1
     }
 
     await UsuarioModel.update(payload, { where: { id } })
     const atualizado = await UsuarioModel.findByPk(id, {
-      attributes: { exclude: ['senha'] },
+      attributes: { exclude: ['senha', 'token_version'] },
       raw: true
     })
-    if (!atualizado) {
-      throw new Error('Usuário não encontrado')
-    }
     return atualizado as IUsuario
   }
 
-  async alterarSenha (id: number, senha_atual: string, nova_senha: string): Promise<void> {
+  async alterarSenha (id: number, senha_atual: string, nova_senha: string): Promise<number> {
     const usuario = await UsuarioModel.findByPk(id, { raw: true })
     if (!usuario) {
-      throw new Error('Usuário não encontrado')
+      throw new AppError(404, 'Usuário não encontrado.')
     }
     const confere = await bcrypt.compare(senha_atual, usuario.senha)
     if (!confere) {
-      throw new Error('Senha atual incorreta')
+      throw new AppError(400, 'Senha atual incorreta.')
     }
     const novo_hash = await bcrypt.hash(nova_senha, obterSalt())
+    const nova_versao = Number(usuario.token_version || 1) + 1
     await UsuarioModel.update(
-      { senha: novo_hash, data_edicao: new Date().toISOString() },
+      {
+        senha: novo_hash,
+        token_version: nova_versao,
+        data_edicao: new Date().toISOString()
+      },
       { where: { id } }
     )
+    return nova_versao
   }
 
   async definirSenhaPorAdmin (id: number, nova_senha: string): Promise<void> {
     const usuario = await UsuarioModel.findByPk(id, { raw: true })
     if (!usuario) {
-      throw new Error('Usuário não encontrado')
+      throw new AppError(404, 'Usuário não encontrado.')
     }
     const novo_hash = await bcrypt.hash(nova_senha, obterSalt())
     await UsuarioModel.update(
-      { senha: novo_hash, data_edicao: new Date().toISOString() },
+      {
+        senha: novo_hash,
+        token_version: Number(usuario.token_version || 1) + 1,
+        data_edicao: new Date().toISOString()
+      },
       { where: { id } }
     )
   }
 
   async resetarSenhaPadrao (id: number): Promise<string> {
-    const senha_padrao = process.env.SENHA_PADRAO || '123456'
-    await this.definirSenhaPorAdmin(id, senha_padrao)
-    return senha_padrao
+    const senha_temporaria = crypto.randomBytes(4).toString('hex')
+    await this.definirSenhaPorAdmin(id, senha_temporaria)
+    return senha_temporaria
   }
 
   async deletarColaborador (id: number): Promise<number> {
-    await LoginModel.destroy({ where: { id_usuario: id } })
-    return await UsuarioModel.destroy({ where: { id } })
+    return await db.transaction(async (transaction: any) => {
+      await LoginModel.destroy({ where: { id_usuario: id }, transaction })
+      return await UsuarioModel.destroy({ where: { id }, transaction })
+    })
   }
 
-  async listarPorEmailELogin (email: string, login: string, ignorar_id?: number): Promise<IUsuario | null> {
-    const condicoes: any[] = [{ email }, { login }]
+  async listarPorEmailLoginOuTelefone (
+    email: string,
+    login: string,
+    telefone: string,
+    ignorar_id?: number
+  ): Promise<IUsuario | null> {
+    const condicoes: any[] = [{ email }, { login }, { telefone }]
     const where: any = { [Op.or]: condicoes }
     if (ignorar_id) {
       where.id = { [Op.ne]: ignorar_id }
     }
     return await UsuarioModel.findOne({
       where,
-      attributes: { exclude: ['senha'] },
+      attributes: { exclude: ['senha', 'token_version'] },
       raw: true
     })
   }
 
-  async listarColaboradorPorLogin (login: string): Promise<IUsuario> {
+  async listarColaboradorPorLogin (login: string): Promise<any> {
     return await UsuarioModel.findOne({
       where: { login },
       raw: true
     })
   }
 
-  async listarTodos (): Promise<IUsuario[]> {
+  async listarTodos (paginacao?: { limit?: number; offset?: number }): Promise<IUsuario[]> {
     return await UsuarioModel.findAll({
-      attributes: { exclude: ['senha'] },
+      attributes: { exclude: ['senha', 'token_version'] },
       order: [['id', 'DESC']],
+      ...(paginacao || {}),
       raw: true
     })
   }

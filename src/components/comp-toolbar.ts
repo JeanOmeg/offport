@@ -1,9 +1,9 @@
-import { computed, defineComponent, ref } from 'vue'
+import { computed, defineComponent, onMounted, ref } from 'vue'
 import menuToolbar from './comp-menu-toolbar.vue'
 import { LocalStorage, useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
-import { removeLoginStorage } from '../utils/remove-login-storage'
-import { ETipoUsuario } from '../enum/tipo-usuario-enum'
+import { limparSessaoLocal, removeLoginStorage } from '../utils/remove-login-storage'
+import { useSessao } from '../utils/use-sessao'
 
 export default defineComponent({
   name: 'toolbar',
@@ -12,32 +12,22 @@ export default defineComponent({
     menuToolbar
   },
 
-  async mounted () {
-    const dark_salvo = LocalStorage.getItem('dark_mode')
-    if (typeof dark_salvo === 'boolean') {
-      this.$q.dark.set(dark_salvo)
-    }
-    this.carregarDadosUsuario()
-    await this.logout()
-  },
-
   setup () {
     const router = useRouter()
     const route = useRoute()
     const $q = useQuasar()
-    const logado = ref(false)
-    const admin = ref(false)
-    const nome_usuario = ref('')
-    const drawer_aberto = ref(true)
+    const { logado, nome_usuario, is_admin, perfil_usuario, sincronizarSessao } = useSessao()
+    const drawer_aberto = ref($q.screen.gt.sm)
     const mini_drawer = ref(false)
 
-    function carregarDadosUsuario () {
-      logado.value = Boolean(LocalStorage.getItem('logado'))
-      nome_usuario.value = (LocalStorage.getItem('nome') as string) || ''
-    }
+    onMounted(() => {
+      sincronizarSessao()
+      if (!logado.value) {
+        limparSessaoLocal()
+      }
+    })
 
     async function logout (_logado?: boolean, _sair?: boolean) {
-      carregarDadosUsuario()
       await removeLoginStorage($q, router, _logado, _sair)
     }
 
@@ -77,17 +67,6 @@ export default defineComponent({
       LocalStorage.set('dark_mode', $q.dark.isActive)
     }
 
-    function verificaAdmin () {
-      admin.value = Number(LocalStorage.getItem('id_tipo_usuario')) === ETipoUsuario.sindico
-      return admin.value
-    }
-
-    const perfil_usuario = computed(() => {
-      return Number(LocalStorage.getItem('id_tipo_usuario')) === ETipoUsuario.sindico
-        ? 'Síndico'
-        : 'Controlador'
-    })
-
     const lista_menu = ref([
       { title: 'Início', route: '/dashboard', icon: 'dashboard', em_breve: false },
       { title: 'Visitantes', route: '/visitantes', icon: 'escalator_warning', em_breve: false },
@@ -107,8 +86,7 @@ export default defineComponent({
     ])
 
     const lista_menu_admin_visivel = computed(() => {
-      const eh_admin = verificaAdmin()
-      return lista_menu_admin.value.filter((item) => !item.apenas_admin || eh_admin)
+      return lista_menu_admin.value.filter((item) => !item.apenas_admin || is_admin.value)
     })
 
     const pagina = ref('Início')
@@ -134,7 +112,7 @@ export default defineComponent({
       lista_menu_admin,
       lista_menu_admin_visivel,
       logado,
-      admin,
+      admin: is_admin,
       nome_usuario,
       perfil_usuario,
       drawer_aberto,
@@ -142,13 +120,10 @@ export default defineComponent({
       router,
       pagina,
       titulo_pagina,
-      carregarDadosUsuario,
       logout,
       confirmarLogout,
       alternarMenu,
-      alternarTema,
-      removeLoginStorage,
-      verificaAdmin
+      alternarTema
     }
   }
 })

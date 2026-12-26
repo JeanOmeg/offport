@@ -1,71 +1,84 @@
-import { Router } from 'express'
+import { Router, Response } from 'express'
 import { OcorrenciaModel } from '../../models/ocorrencia/ocorrencia-model'
-import { autenticarMiddleware } from '../../middlewares/auth-middleware'
+import { AuthenticatedRequest, autenticarMiddleware } from '../../middlewares/auth-middleware'
+import { AppError, tratarErroHttp } from '../../util/app-error'
+import {
+  extrairPaginacao,
+  normalizarDataIso,
+  sanitizarTexto,
+  sanitizarTextoOpcional,
+  validarIdPositivo,
+  validarInteiroPositivo,
+  validarTextoObrigatorio
+} from '../../util/validacao-util'
 
 const ocorrencia = Router()
 ocorrencia.use('/ocorrencia', autenticarMiddleware)
 
-function extrairOcorrencia (dados: any, usuario_nome: string) {
+function extrairOcorrencia (dados: any, usuario_nome?: string) {
   return {
-    titulo: String(dados.titulo || '').trim(),
-    categoria: String(dados.categoria || 'Outros').trim(),
-    prioridade: String(dados.prioridade || 'Média').trim(),
-    status: String(dados.status || 'Aberta').trim(),
-    apartamento: dados.apartamento !== undefined && dados.apartamento !== null && String(dados.apartamento) !== ''
-      ? Number(dados.apartamento)
-      : null,
-    bloco: dados.bloco ? String(dados.bloco).trim() : null,
-    registrado_por: String(dados.registrado_por || usuario_nome || 'Portaria').trim(),
-    descricao: String(dados.descricao || '').trim(),
-    resolucao: dados.resolucao ? String(dados.resolucao).trim() : null,
-    data_ocorrencia: dados.data_ocorrencia ? String(dados.data_ocorrencia) : new Date().toISOString()
+    titulo: validarTextoObrigatorio(dados?.titulo, 'Título da ocorrência', 200),
+    categoria: sanitizarTexto(dados?.categoria || 'Outros', 60) || 'Outros',
+    prioridade: sanitizarTexto(dados?.prioridade || 'Média', 30) || 'Média',
+    status: sanitizarTexto(dados?.status || 'Aberta', 40) || 'Aberta',
+    apartamento: validarInteiroPositivo(dados?.apartamento, 'Apartamento', false),
+    bloco: sanitizarTextoOpcional(dados?.bloco, 30),
+    registrado_por: sanitizarTexto(dados?.registrado_por || usuario_nome || 'Portaria', 150) || 'Portaria',
+    descricao: validarTextoObrigatorio(dados?.descricao, 'Descrição da ocorrência', 2000),
+    resolucao: sanitizarTextoOpcional(dados?.resolucao, 2000),
+    data_ocorrencia: normalizarDataIso(dados?.data_ocorrencia, 'Data da ocorrência', false) || new Date().toISOString()
   }
 }
 
-ocorrencia.get('/ocorrencia', async (_req, res) => {
+ocorrencia.get('/ocorrencia', async (req, res) => {
   try {
-    const lista = await OcorrenciaModel.findAll({ order: [['id', 'DESC']], raw: true })
+    const lista = await OcorrenciaModel.findAll({
+      order: [['id', 'DESC']],
+      ...extrairPaginacao(req.query),
+      raw: true
+    })
     return res.status(200).json(lista)
   } catch (error: any) {
-    return res.status(500).json({ erro: error?.message || 'Erro ao listar ocorrências' })
+    return tratarErroHttp(res, error, 'Erro ao listar ocorrências.')
   }
 })
 
-ocorrencia.post('/ocorrencia', async (req: any, res) => {
+ocorrencia.post('/ocorrencia', async (req: AuthenticatedRequest, res: Response) => {
   try {
     const payload = extrairOcorrencia(req.body, req.usuario?.nome)
-    if (!payload.titulo || !payload.descricao) {
-      return res.status(400).json({ erro: 'Informe título e descrição da ocorrência' })
-    }
     const criado = await OcorrenciaModel.create({ ...payload, data_criacao: new Date().toISOString() })
-    return res.status(200).json(criado.get ? criado.get({ plain: true }) : criado)
+    return res.status(201).json(criado.get ? criado.get({ plain: true }) : criado)
   } catch (error: any) {
-    return res.status(400).json({ erro: error?.message || 'Erro ao registrar ocorrência' })
+    return tratarErroHttp(res, error, 'Erro ao registrar ocorrência.')
   }
 })
 
-ocorrencia.put('/ocorrencia/:id', async (req: any, res) => {
+ocorrencia.put('/ocorrencia/:id', async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const id = Number(req.params.id)
-    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ erro: 'ID inválido' })
+    const id = validarIdPositivo(req.params.id)
+    const existente = await OcorrenciaModel.findByPk(id, { raw: true })
+    if (!existente) {
+      throw new AppError(404, 'Ocorrência não encontrada.')
+    }
     const payload = extrairOcorrencia(req.body, req.usuario?.nome)
     await OcorrenciaModel.update({ ...payload, data_edicao: new Date().toISOString() }, { where: { id } })
     const atualizado = await OcorrenciaModel.findByPk(id, { raw: true })
-    if (!atualizado) return res.status(404).json({ erro: 'Ocorrência não encontrada' })
     return res.status(200).json(atualizado)
   } catch (error: any) {
-    return res.status(400).json({ erro: error?.message || 'Erro ao atualizar ocorrência' })
+    return tratarErroHttp(res, error, 'Erro ao atualizar ocorrência.')
   }
 })
 
 ocorrencia.delete('/ocorrencia/:id', async (req, res) => {
   try {
-    const id = Number(req.params.id)
+    const id = validarIdPositivo(req.params.id)
     const removidos = await OcorrenciaModel.destroy({ where: { id } })
-    if (!removidos) return res.status(404).json({ erro: 'Ocorrência não encontrada' })
+    if (!removidos) {
+      throw new AppError(404, 'Ocorrência não encontrada.')
+    }
     return res.status(200).json({ ok: true, id })
   } catch (error: any) {
-    return res.status(400).json({ erro: error?.message || 'Erro ao excluir ocorrência' })
+    return tratarErroHttp(res, error, 'Erro ao excluir ocorrência.')
   }
 })
 
