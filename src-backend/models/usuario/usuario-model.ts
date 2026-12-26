@@ -58,7 +58,7 @@ export const UsuarioModel = db.define<any, IUsuario>(
     },
     funcao: {
       type: DataTypes.TEXT,
-      defaultValue: 'Porteiro'
+      defaultValue: 'Controlador de Acesso'
     },
     turno: {
       type: DataTypes.TEXT,
@@ -74,7 +74,7 @@ export const UsuarioModel = db.define<any, IUsuario>(
     data_criacao: {
       type: DataTypes.TEXT,
       allowNull: false,
-      defaultValue: new Date()
+      defaultValue: () => new Date().toISOString()
     },
     data_edicao: {
       type: DataTypes.TEXT

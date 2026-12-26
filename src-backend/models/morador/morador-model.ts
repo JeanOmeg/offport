@@ -43,7 +43,7 @@ export const MoradorModel = db.define<any, IMorador>(
     data_criacao: {
       type: DataTypes.TEXT,
       allowNull: false,
-      defaultValue: new Date()
+      defaultValue: () => new Date().toISOString()
     },
     data_edicao: {
       type: DataTypes.TEXT

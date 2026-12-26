@@ -54,5 +54,9 @@ module.exports = {
     }
     
     await queryInterface.bulkInsert(tabela, [sindico, controlador])
+  },
+
+  async down (queryInterface) {
+    await queryInterface.bulkDelete(tabela, { login: ['sindico', 'joseporteiro'] }, {})
   }
 }

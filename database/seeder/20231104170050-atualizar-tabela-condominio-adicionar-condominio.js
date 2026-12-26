@@ -16,5 +16,9 @@ const condominio = {
 module.exports = {
   async up (queryInterface) {
     await queryInterface.insert(null, tabela, condominio)
+  },
+
+  async down (queryInterface) {
+    await queryInterface.bulkDelete(tabela, { email_condominio: condominio.email_condominio }, {})
   }
 }

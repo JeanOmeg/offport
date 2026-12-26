@@ -10,20 +10,23 @@ export const msg_visitante = {
   erro_carregar: 'Erro ao carregar visitantes!'
 }
 
-export function iniciarLoading (msg: string = 'Carregando lista...') {
+export function iniciarLoading (msg: string = 'Carregando...') {
   Loading.show({
     message: msg,
-    boxClass: 'body--light text-primary',
     spinnerColor: 'secondary'
   })
 }
 
-export function pararLoading (tempo: number = 600) {
-  setTimeout(() => {
-    Loading.hide()
-  }, tempo)
+export function pararLoading () {
+  Loading.hide()
 }
 
 export function exibirNotificação (msg: string, icone: string, cor: string) {
-  Notify.create({ message: msg, icon: icone, color: cor })
+  Notify.create({
+    message: msg,
+    icon: icone,
+    color: cor,
+    position: 'top-right',
+    timeout: 3000
+  })
 }

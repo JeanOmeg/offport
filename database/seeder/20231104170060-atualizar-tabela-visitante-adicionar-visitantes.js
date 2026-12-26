@@ -25,5 +25,9 @@ module.exports = {
     }
       
     await queryInterface.bulkInsert(tabela, lista_visitante)
+  },
+
+  async down (queryInterface) {
+    await queryInterface.bulkDelete(tabela, null, {})
   }
 }

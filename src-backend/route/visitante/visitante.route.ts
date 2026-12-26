@@ -1,12 +1,15 @@
 import { VisitanteController } from '../../domain/visitante/controller/visitante-controller'
 import { Router } from 'express'
+import { autenticarMiddleware } from '../../middlewares/auth-middleware'
 
-const usuario = Router()
-const rota ='visitante'
+const visitante = Router()
+const rota = 'visitante'
 
-usuario.delete(`/${rota}/deletar/:id`, async (req, res) => { await VisitanteController.visitanteDeletar(req, res) })
-usuario.get(`/${rota}`, async (req, res) => { await VisitanteController.visitanteListarTodos(req, res) })
-usuario.get(`/${rota}/filtro`, async (req, res) => { await VisitanteController.visitanteFiltrar(req, res) })
-usuario.post(`/${rota}/cadastro`, async (req, res) => { await VisitanteController.visitanteCadastrar(req, res) })
+visitante.use(`/${rota}`, autenticarMiddleware)
 
-export default usuario
+visitante.delete(`/${rota}/deletar/:id`, async (req, res) => { await VisitanteController.visitanteDeletar(req, res) })
+visitante.get(`/${rota}`, async (req, res) => { await VisitanteController.visitanteListarTodos(req, res) })
+visitante.get(`/${rota}/filtro`, async (req, res) => { await VisitanteController.visitanteFiltrar(req, res) })
+visitante.post(`/${rota}/cadastro`, async (req, res) => { await VisitanteController.visitanteCadastrar(req, res) })
+
+export default visitante

@@ -47,7 +47,7 @@ export const PrestadorServicoModel = db.define<any, IPrestadorServico>(
     data_entrada: {
       type: DataTypes.TEXT,
       allowNull: false,
-      defaultValue: new Date()
+      defaultValue: () => new Date().toISOString()
     },
     data_saida: {
       type: DataTypes.TEXT
@@ -58,7 +58,7 @@ export const PrestadorServicoModel = db.define<any, IPrestadorServico>(
     data_criacao: {
       type: DataTypes.TEXT,
       allowNull: false,
-      defaultValue: new Date().toLocaleString()
+      defaultValue: () => new Date().toISOString()
     },
     data_edicao: {
       type: DataTypes.TEXT

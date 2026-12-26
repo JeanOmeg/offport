@@ -1,181 +1,249 @@
-import { defineComponent, ref } from 'vue'
+import { computed, defineComponent, onMounted, ref } from 'vue'
+import { LocalStorage, useQuasar } from 'quasar'
 import { IColuna } from 'src/interfaces/coluna-interface'
-import { IVisitante } from 'app/src-backend/interfaces/visitante/visitante-interface'
-import { dadosParaExibir, getPaginationLabel } from 'src/utils/tabela-util'
-import { pararLoading, msg_visitante, iniciarLoading, exibirNotificação } from 'src/utils/loading-notify-utils'
-import visitanteSalvarService from 'src/services/visitantes/visitante-salvar-service'
-import visitanteListarTodosService from 'src/services/visitantes/visitante-listar-todos-service'
-import visitanteDeletarService from 'src/services/visitantes/visitante-deletar-service'
-import visitanteFiltrarService from 'src/services/visitantes/visitante-filtrar-service'
-import { IFiltroVisitante } from 'app/src-backend/interfaces/visitante/filtro-visitante-interface'
+import { IUsuario } from 'app/src-backend/interfaces/usuario/usuario-interface'
+import { exibirNotificação } from 'src/utils/loading-notify-utils'
+import {
+  listarUsuariosService,
+  salvarUsuarioService,
+  deletarUsuarioService,
+  alterarSenhaService,
+  alterarSenhaUsuarioService,
+  resetarSenhaUsuarioService
+} from 'src/services/usuarios/usuario-service'
 
 export default defineComponent({
   name: 'controladores',
 
-  async mounted () {
-    iniciarLoading()
-    try {
-      await this.listarTodosControladores()
-      this.dadosParaExibir()
-    } catch (error) {
-      exibirNotificação(msg_visitante.erro_iniciar, 'error', 'negative')
-    } finally {
-      pararLoading()
-    }
-  },
-
-  watch: {
-    'controlador_cadastro.garagem': {
-      handler () {
-        if (this.controlador_cadastro.garagem === 'Não') {
-          this.controlador_cadastro.vaga = ''
-        }
-      }
-    }
-  },
-
   setup () {
-    const lista_controladores = ref([] as IVisitante[])
-    const controlador_cadastro = ref({} as IVisitante)
-    const filtro_controlador = ref({} as IFiltroVisitante)
-    const controlador_selecionado = ref({} as IVisitante)
-    const editor = ref('')
-    const model_fake = ref('')
-    const popup_tabela = ref(false)
-    const popup_controlador = ref(false)
+    const $q = useQuasar()
+    const lista_usuarios = ref([] as IUsuario[])
+    const usuario_form = ref({} as IUsuario)
+    const busca_rapida = ref('')
+    const carregando = ref(false)
+    const salvando = ref(false)
+    const popup_usuario = ref(false)
+    const popup_senha = ref(false)
+    const salvando_senha = ref(false)
+    const senha_form = ref({ atual: '', nova: '', confirmacao: '' })
+    const popup_senha_usuario = ref(false)
+    const salvando_senha_usuario = ref(false)
+    const mostrar_senha_alvo = ref(false)
+    const usuario_senha_alvo = ref({} as IUsuario)
+    const senha_usuario_form = ref({ nova: '', confirmacao: '' })
     const visualizar = ref(false)
-    const opcoes_garagem = ref(['Sim', 'Não'])
+    const mostrar_senha = ref(false)
+    const id_usuario_logado = Number(LocalStorage.getItem('id_usuario'))
 
-    const colunas_controladores = ref([
-      { name: 'nome', required: true, label: 'Nome', align: 'left', field: (row: IVisitante) => row.nome, format: val => `${val}`, sortable: true }
+    const opcoes_perfil = [
+      { label: 'Controlador de Acesso', value: 1 },
+      { label: 'Síndico (Administrador)', value: 2 }
+    ]
+
+    const colunas = ref([
+      { name: 'perfil', label: 'Perfil', align: 'left', field: (row: IUsuario) => row.id_tipo_usuario, sortable: true },
+      { name: 'nome', required: true, label: 'Nome', align: 'left', field: (row: IUsuario) => row.nome, sortable: true },
+      { name: 'login', label: 'Login', align: 'left', field: (row: IUsuario) => row.login, sortable: true },
+      { name: 'email', label: 'E-mail', align: 'left', field: (row: IUsuario) => row.email, sortable: true },
+      { name: 'telefone', label: 'Telefone', align: 'left', field: (row: IUsuario) => row.telefone },
+      { name: 'turno', label: 'Turno', align: 'left', field: (row: IUsuario) => row.turno || '—' },
+      { name: 'acoes', label: 'Ações', align: 'right', field: (row: IUsuario) => row.id }
     ] as IColuna[])
-    
-    async function salvarControlador (controlador: IVisitante) {
-      iniciarLoading('Salvando controlador')
-      try {
-        controlador.observacao = editor.value
 
-        await Promise.all([
-          visitanteSalvarService(controlador),
-          listarTodosControladores()
-        ])
-        
-        exibirNotificação(msg_visitante.visitante_salvo, 'check', 'positive')
+    const usuarios_filtrados = computed(() => {
+      const termo = (busca_rapida.value || '').trim().toLowerCase()
+      if (!termo) {
+        return lista_usuarios.value
+      }
+      return lista_usuarios.value.filter((u) => {
+        return [u.nome, u.login, u.email, u.funcao, u.turno, u.empresa]
+          .some((c) => (c || '').toLowerCase().includes(termo))
+      })
+    })
+
+    const total_controladores = computed(() => {
+      return usuarios_filtrados.value.filter((u) => Number(u.id_tipo_usuario) === 1).length
+    })
+
+    const total_sindicos = computed(() => {
+      return usuarios_filtrados.value.filter((u) => Number(u.id_tipo_usuario) === 2).length
+    })
+
+    async function carregarUsuarios () {
+      carregando.value = true
+      try {
+        lista_usuarios.value = await listarUsuariosService()
+      } catch (error: any) {
+        exibirNotificação(error?.response?.data?.erro || 'Erro ao carregar usuários!', 'error', 'negative')
+      } finally {
+        carregando.value = false
+      }
+    }
+
+    function abrirNovoUsuario () {
+      visualizar.value = false
+      mostrar_senha.value = false
+      usuario_form.value = {
+        id_tipo_usuario: 1,
+        funcao: 'Controlador de Acesso',
+        turno: 'Seg a Sex, 08:00 às 17:00',
+        empresa: 'Condomínio Terra Nova',
+        bairro: '',
+        cidade: '',
+        observacao: ''
+      } as IUsuario
+      popup_usuario.value = true
+    }
+
+    function visualizarUsuario (row: IUsuario) {
+      visualizar.value = true
+      usuario_form.value = { ...row, senha: '' }
+      popup_usuario.value = true
+    }
+
+    function editarUsuario (row: IUsuario) {
+      visualizar.value = false
+      mostrar_senha.value = false
+      usuario_form.value = { ...row, senha: '' }
+      popup_usuario.value = true
+    }
+
+    async function salvarUsuario () {
+      salvando.value = true
+      try {
+        await salvarUsuarioService({ ...usuario_form.value })
+        await carregarUsuarios()
+        exibirNotificação('Usuário salvo com sucesso!', 'check_circle', 'positive')
         fecharModal()
-      } catch (error) {
-        exibirNotificação(msg_visitante.erro_salvar, 'error', 'negative')
+      } catch (error: any) {
+        exibirNotificação(error?.response?.data?.erro || 'Erro ao salvar usuário!', 'error', 'negative')
       } finally {
-        pararLoading()
+        salvando.value = false
       }
     }
 
-    async function listarTodosControladores () {
-      try {
-        lista_controladores.value = []
-        lista_controladores.value = await visitanteListarTodosService()
-      } catch (error) {
-        exibirNotificação(msg_visitante.erro_carregar, 'error', 'negative')
-      }
-    }
-
-    async function filtrarVisitante (filtro: IFiltroVisitante) {
-      iniciarLoading()
-      try {
-        filtro_controlador.value = {} as IFiltroVisitante
-        lista_controladores.value = []
-        lista_controladores.value = await visitanteFiltrarService(filtro)
-      } catch (error) {
-        exibirNotificação(msg_visitante.erro_carregar, 'error', 'negative')
-      } finally {
-        pararLoading()
-      }
-    }
-
-    async function listarVisitantes () {
-      iniciarLoading()
-      try {
-        await listarTodosControladores()
-      } catch (error) {
-        exibirNotificação(msg_visitante.erro_carregar, 'error', 'negative')
-      } finally {
-        pararLoading()
-      }
-    }
-
-    async function deletarVisitante (id: number) {
-      iniciarLoading(msg_visitante.deletando_visitante)
-      try {
-        await Promise.all([
-          visitanteDeletarService(id),
-          listarTodosControladores()
-        ])
-
-        fecharDialog()
-
-        exibirNotificação(msg_visitante.visitante_deletado, 'check', 'positive')
-      } catch (error) {
-        exibirNotificação(msg_visitante.erro_deletar, 'error', 'negative')
-      } finally {
-        pararLoading()
-      }
+    function confirmarExclusao (row: IUsuario) {
+      $q.dialog({
+        title: 'Excluir usuário',
+        message: `Deseja realmente excluir o usuário "${row.nome}" (${row.login})?`,
+        cancel: { label: 'Cancelar', flat: true, noCaps: true },
+        ok: { label: 'Excluir', color: 'negative', unelevated: true, noCaps: true },
+        persistent: true
+      }).onOk(async () => {
+        carregando.value = true
+        try {
+          await deletarUsuarioService(Number(row.id))
+          await carregarUsuarios()
+          exibirNotificação('Usuário excluído com sucesso!', 'check_circle', 'positive')
+        } catch (error: any) {
+          exibirNotificação(error?.response?.data?.erro || 'Erro ao excluir usuário!', 'error', 'negative')
+        } finally {
+          carregando.value = false
+        }
+      })
     }
 
     function fecharModal () {
-      popup_controlador.value = false
-      editor.value = ''
+      popup_usuario.value = false
       visualizar.value = false
-      controlador_cadastro.value = {} as IVisitante
-      fecharDialog()
+      usuario_form.value = {} as IUsuario
     }
 
-    function abrirCaixaDialog (row: IVisitante) {
-      popup_tabela.value = true
-      controlador_selecionado.value = row
+    function abrirModalSenha () {
+      senha_form.value = { atual: '', nova: '', confirmacao: '' }
+      popup_senha.value = true
     }
 
-    function fecharDialog () {
-      popup_tabela.value = false
-      controlador_selecionado.value = {} as IVisitante
+    async function alterarMinhaSenha () {
+      salvando_senha.value = true
+      try {
+        await alterarSenhaService(senha_form.value.atual, senha_form.value.nova)
+        popup_senha.value = false
+        senha_form.value = { atual: '', nova: '', confirmacao: '' }
+        exibirNotificação('Senha alterada com sucesso!', 'check_circle', 'positive')
+      } catch (error: any) {
+        exibirNotificação(error?.response?.data?.erro || 'Erro ao alterar senha!', 'error', 'negative')
+      } finally {
+        salvando_senha.value = false
+      }
     }
 
-    function visualizarVisitante (row: IVisitante) {
-      popup_controlador.value = true
-      visualizar.value = true
-      controlador_cadastro.value = row
-      editor.value = controlador_cadastro.value.observacao as string
+    function abrirModalSenhaUsuario (row: IUsuario) {
+      usuario_senha_alvo.value = { ...row }
+      senha_usuario_form.value = { nova: '', confirmacao: '' }
+      mostrar_senha_alvo.value = false
+      popup_senha_usuario.value = true
     }
 
-    function editarVisitante (row: IVisitante) {
-      popup_controlador.value = true
-      controlador_cadastro.value = row
-      editor.value = controlador_cadastro.value.observacao as string
-      row = {} as IVisitante
+    async function salvarSenhaUsuario () {
+      salvando_senha_usuario.value = true
+      try {
+        await alterarSenhaUsuarioService(Number(usuario_senha_alvo.value.id), senha_usuario_form.value.nova)
+        popup_senha_usuario.value = false
+        exibirNotificação(`Senha de ${usuario_senha_alvo.value.nome} alterada com sucesso!`, 'check_circle', 'positive')
+      } catch (error: any) {
+        exibirNotificação(error?.response?.data?.erro || 'Erro ao alterar senha do usuário!', 'error', 'negative')
+      } finally {
+        salvando_senha_usuario.value = false
+      }
     }
+
+    function confirmarResetSenha (row: IUsuario) {
+      $q.dialog({
+        title: 'Resetar senha',
+        message: `Deseja resetar a senha de "${row.nome}" (${row.login}) para a senha padrão do sistema?`,
+        cancel: { label: 'Cancelar', flat: true, noCaps: true },
+        ok: { label: 'Resetar senha', color: 'warning', unelevated: true, noCaps: true },
+        persistent: true
+      }).onOk(async () => {
+        try {
+          const resp = await resetarSenhaUsuarioService(Number(row.id))
+          exibirNotificação(`Senha de ${row.nome} resetada para "${resp.senha_padrao}"!`, 'check_circle', 'positive')
+        } catch (error: any) {
+          exibirNotificação(error?.response?.data?.erro || 'Erro ao resetar senha!', 'error', 'negative')
+        }
+      })
+    }
+
+    onMounted(async () => {
+      await carregarUsuarios()
+    })
 
     return {
-      colunas_controladores,
-      lista_controladores,
-      popup_controlador,
-      controlador_cadastro,
-      editor,
-      model_fake,
-      popup_tabela,
-      controlador_selecionado,
-      opcoes_garagem,
+      colunas,
+      lista_usuarios,
+      usuarios_filtrados,
+      total_controladores,
+      total_sindicos,
+      usuario_form,
+      busca_rapida,
+      carregando,
+      salvando,
+      popup_usuario,
+      popup_senha,
+      salvando_senha,
+      senha_form,
+      popup_senha_usuario,
+      salvando_senha_usuario,
+      mostrar_senha_alvo,
+      usuario_senha_alvo,
+      senha_usuario_form,
       visualizar,
-      filtro_controlador,
-      listarVisitantes,
-      getPaginationLabel,
-      dadosParaExibir,
-      salvarControlador,
+      mostrar_senha,
+      opcoes_perfil,
+      id_usuario_logado,
+      carregarUsuarios,
+      abrirNovoUsuario,
+      visualizarUsuario,
+      editarUsuario,
+      salvarUsuario,
+      confirmarExclusao,
       fecharModal,
-      listarTodosControladores,
-      abrirCaixaDialog,
-      fecharDialog,
-      deletarVisitante,
-      visualizarVisitante,
-      editarVisitante,
-      filtrarVisitante
+      abrirModalSenha,
+      alterarMinhaSenha,
+      abrirModalSenhaUsuario,
+      salvarSenhaUsuario,
+      confirmarResetSenha
     }
   }
 })

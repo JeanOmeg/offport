@@ -1,5 +1,5 @@
 <template>
-  <q-layout view='hHh lpR lFr'>
+  <q-layout view='hHh LpR lFr'>
     <toolbar />
     <q-page-container>
       <router-view />

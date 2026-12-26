@@ -1,5 +1,5 @@
 import { defineComponent, ref } from 'vue'
-import { useQuasar } from 'quasar'
+import { LocalStorage, useQuasar } from 'quasar'
 import { useRouter } from 'vue-router'
 import { ILogin } from 'src/interfaces/login-interface'
 import { removeLoginStorage } from 'src/utils/remove-login-storage'
@@ -10,6 +10,10 @@ export default defineComponent({
   name: 'login-page',
 
   async created () {
+    const dark_salvo = LocalStorage.getItem('dark_mode')
+    if (typeof dark_salvo === 'boolean') {
+      this.$q.dark.set(dark_salvo)
+    }
     await this.logout()
   },
 
@@ -17,22 +21,48 @@ export default defineComponent({
     const $q = useQuasar()
     const router = useRouter()
     const formulario = ref({} as ILogin)
+    const mostrar_senha = ref(false)
+    const carregando = ref(false)
+
+    function alternarTema () {
+      $q.dark.toggle()
+      LocalStorage.set('dark_mode', $q.dark.isActive)
+    }
 
     async function enviarLogin () {
-      try {
-        if (!formulario.value.login || !formulario.value.senha) {
-          $q.notify({ message: 'Confira seu Login e/ou Senha!', icon: 'error', color: 'negative' })
-        } else {
-          const usuario: ILogin = { login: formulario.value.login, senha: formulario.value.senha }
-          const data = await loginService(usuario)
+      if (!formulario.value.login || !formulario.value.senha) {
+        $q.notify({
+          message: 'Confira seu Login e/ou Senha!',
+          icon: 'error',
+          color: 'negative',
+          position: 'top-right'
+        })
+        return
+      }
 
-          await setLoginStorage(data)
-          $q.notify({ message: 'Logado!', icon: 'check', color: 'positive' })
-          await router.push({ name: 'visitantes' })
-        }
+      carregando.value = true
+      try {
+        const usuario: ILogin = { login: formulario.value.login, senha: formulario.value.senha }
+        const data = await loginService(usuario)
+
+        await setLoginStorage(data)
+        $q.notify({
+          message: `Bem-vindo, ${data.nome}!`,
+          icon: 'check_circle',
+          color: 'positive',
+          position: 'top-right'
+        })
+        await router.push({ name: 'dashboard' })
       } catch (error) {
-        $q.notify({ message: 'Confira seu Login e/ou Senha!', icon: 'error', color: 'negative' })
+        $q.notify({
+          message: 'Confira seu Login e/ou Senha!',
+          icon: 'error',
+          color: 'negative',
+          position: 'top-right'
+        })
         await logout()
+      } finally {
+        carregando.value = false
       }
     }
 
@@ -43,6 +73,9 @@ export default defineComponent({
     return {
       router,
       formulario,
+      mostrar_senha,
+      carregando,
+      alternarTema,
       enviarLogin,
       removeLoginStorage,
       logout

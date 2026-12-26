@@ -10,5 +10,9 @@ const lista_roles = [
 module.exports = {
   async up (queryInterface) {
     await queryInterface.bulkInsert(tabela, lista_roles)
+  },
+
+  async down (queryInterface) {
+    await queryInterface.bulkDelete(tabela, null, {})
   }
 }

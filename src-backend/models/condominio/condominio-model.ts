@@ -26,11 +26,11 @@ export const CondominioModel = db.define<any, ICondominio>(
       allowNull: false
     },
     cidade: {
-      type: DataTypes.INTEGER,
+      type: DataTypes.TEXT,
       allowNull: false
     },
     estado: {
-      type: DataTypes.INTEGER,
+      type: DataTypes.TEXT,
       allowNull: false
     },
     tipo: {
@@ -100,7 +100,7 @@ export const CondominioModel = db.define<any, ICondominio>(
     data_criacao: {
       type: DataTypes.TEXT,
       allowNull: false,
-      defaultValue: new Date()
+      defaultValue: () => new Date().toISOString()
     },
     data_edicao: {
       type: DataTypes.TEXT

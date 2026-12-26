@@ -1,16 +1,30 @@
 <template>
-  <div class='max-width-100'>
-    <q-item clickable :to='route' exact>
-      <q-item-section>
-        <q-item-label class='menu-toolbar text-left text-white'>
-          {{ title }}
-        </q-item-label>
-      </q-item-section>
-      <q-item-section v-if='icon' avatar class='text-white'>
-        <q-icon :name='icon' />
-      </q-item-section>
-    </q-item>
-  </div>
+  <q-item
+    :clickable='!em_breve'
+    :disable='em_breve'
+    :to='em_breve ? undefined : route'
+    exact
+    class='offport-menu-item'
+    active-class='offport-menu-item--active'
+  >
+    <q-item-section v-if='icon' avatar style='min-width: 36px;'>
+      <q-icon :name='icon' size='20px' />
+    </q-item-section>
+
+    <q-item-section>
+      <q-item-label class='text-body2'>
+        {{ title }}
+      </q-item-label>
+    </q-item-section>
+
+    <q-item-section v-if='em_breve' side>
+      <q-badge color='blue-grey-7' text-color='blue-grey-2' label='Em breve' rounded />
+    </q-item-section>
+
+    <q-tooltip anchor='center right' self='center left' :offset='[10, 0]'>
+      {{ em_breve ? `${title} (Em breve)` : title }}
+    </q-tooltip>
+  </q-item>
 </template>
 
 <script lang="ts">

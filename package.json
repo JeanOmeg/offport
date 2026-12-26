@@ -14,8 +14,12 @@
     "db:undo:all": "yarn sequelize db:migrate:undo:all",
     "db:mc": "yarn sequelize migration:create --name ",
     "db:sc": "yarn sequelize seed:create --name ",
+    "lint": "eslint src src-backend src-electron --ext .ts,.vue",
+    "typecheck": "tsc --noEmit --skipLibCheck",
+    "test:unit": "node --test tests/unit",
+    "test:e2e": "playwright test",
     "dev": "yarn quasar dev -m electron",
-    "build": "yarn cache clean && yarn sequelize db:migrate && yarn sequelize db:seed:all && yarn quasar clean && yarn quasar build -m electron -P always"
+    "build": "yarn sequelize db:migrate && yarn quasar clean && yarn quasar build -m electron -P always"
   },
   "dependencies": {
     "@quasar/extras": "^1.16.4",
@@ -25,6 +29,7 @@
     "cors": "^2.8.5",
     "dotenv": "^16.3.1",
     "express": "^4.18.2",
+    "nodemailer": "^11.4.0",
     "quasar": "^2.6.0",
     "sequelize": "^6.35.0",
     "sqlite3": "^5.1.6",
@@ -33,9 +38,11 @@
   },
   "devDependencies": {
     "@faker-js/faker": "^8.4.1",
+    "@playwright/test": "^1.66.1",
     "@quasar/app-webpack": "^3.0.0",
     "@types/bcrypt": "^5.0.2",
     "@types/node": "^12.20.21",
+    "@types/nodemailer": "^8.0.2",
     "@types/sequelize": "^4.28.18",
     "@typescript-eslint/eslint-plugin": "^6.11.0",
     "@typescript-eslint/parser": "^6.11.0",

@@ -5,6 +5,7 @@ export default defineComponent({
   props: {
     title: { type: String, required: true, default: '' },
     route: { type: String, required: true, default: '' },
-    icon: { type: String, required: true, default: '' }
+    icon: { type: String, required: true, default: '' },
+    em_breve: { type: Boolean, required: false, default: false }
   }
 })

@@ -1,182 +1,514 @@
 <template>
-  <q-page class='row items-center justify-center q-pa-md'>
-    <q-card class='card-princial col-12 q-pa-md items-center justify-between'>
-      <q-card-section class='row col-12 items-center justify-center q-pa-none'>
-        <q-separator class='col' size='2px' color='primary' />
-        <div class='text-center text-bold text-primary'>
-          <span class='q-mx-md'>
-            Filtros
-          </span>
-        </div>
-        <q-separator class='col' size='2px' color='primary' />
-      </q-card-section>
-  
-      <q-card-section class='row col-12 q-pa-none'>
-        <q-form class='col-12' @submit='filtrarVisitante(filtro_visitante)'>
-          <div class='col-12 row justify-center items-center q-col-gutter-sm'>
-            <q-input class='column col-4' dense v-model='filtro_visitante.nome' type='text' label='Nome' label-color='primary' clearable />
-            <q-input class='column col-4' dense v-model='filtro_visitante.apartamento' type='number' :counter='false' label='Apartamento' label-color='primary' clearable />
-            <q-input class='column col-4' dense v-model='filtro_visitante.bloco' type='text' label='Bloco' label-color='primary' clearable />
-            <q-input class='column col-4' unmasked-value dense v-model='filtro_visitante.data_entrada' type='datetime-local' mask='DD-MM-YYYY HH:mm' label='Data de Entrada' label-color='primary' clearable />
-            <q-input class='column col-4' dense unmasked-value v-model='filtro_visitante.data_saida' type='datetime-local' mask='DD-MM-YYYY HH:mm' label='Data de Saída' label-color='primary' clearable />
-            <q-input class='column col-4' dense v-model='filtro_visitante.contato' type='text' mask='(##) ##### - ####' unmasked-value label='Telefone' label-color='primary' clearable />
-            <div class='row col-12 justify-end q-mt-sm'>
-              <q-btn class='botao q-px-none' color='primary' size='md' label='Pesquisar' type='submit' icon-right='search' />
-            </div>
-          </div>
-        </q-form>
-      </q-card-section>
-  
-      <q-card-section class='row items-center justify-center q-px-none q-pt-sm'>
-        <q-separator class='col' size='2px' color='primary' />
-        <div class='text-center text-bold text-primary'>
-          <span class='q-mx-md'>
+  <q-page class='q-pa-md q-pa-lg-lg'>
+    <div class='column no-wrap q-gutter-y-md' style='max-width: 1440px; margin: 0 auto;'>
+      <!-- Cabeçalho da página -->
+      <div class='row items-center justify-between q-col-gutter-sm'>
+        <div class='col-12 col-sm-auto'>
+          <div class='text-h5 text-weight-bold'>
             Visitantes
-          </span>
+          </div>
+          <div class='text-body2 text-grey-6'>
+            Gerencie entradas, saídas e autorizações da portaria.
+          </div>
         </div>
-        <q-separator class='col' size='2px' color='primary' />
-      </q-card-section>
-  
-      <div class='row items-center justify-center q-pa-none q-mb-sm'>
-        <q-table
-          bordered
-          :dense='$q.screen.height > 768 ? false : true'
-          table-header-class='text-primary'
-          no-data-label='Não existem Visitantes cadastrados'
-          @row-click='(evt, row: IVisitante, index) => { abrirCaixaDialog(row)}'
-          :pagination-label='getPaginationLabel'
-          :class="`${$q.screen.height > 868 ? 'tabela-1200' : $q.screen.height > 768 ? 'tabela-1080' : 'tabela-720' } col-12 my-sticky-virtscroll-table`"
-          rows-per-page-label='Linhas por página'
-          :rows-per-page-options='[0]'
-          :rows='lista_visitantes'
-          :columns='colunas_visitantes'
-        />
-      </div>
-    </q-card>
-  </q-page>
 
-  <q-page-sticky position='bottom-right' :offset='[15, 15]'>
-    <q-fab
-      vertical-actions-align='right'
-      :padding="`${$q.screen.height > 768 ? 'md' : 'sm' }`"
-      icon='add'
-      direction='up'
-      color='dark'
-    >
-      <q-fab-action @click='popup_visitante = true' color='primary' label='Visitante' label-position='left' icon='person_add' padding='10px' label-style='font-size: 16px' square type='button' />
-    </q-fab>
-  </q-page-sticky>
-
-  <q-dialog v-model='popup_visitante' persistent>
-    <q-card :class="`${$q.screen.height > 868 ? 'dialog-height-1200' : $q.screen.height > 768 ? 'dialog-height-1080' : 'dialog-height-720' } col-12 row q-pa-md items-center justify-center dialog-width`">
-      <div class='row col-6 justify-start text-left text-bold text-h6 text-primary'>
-        <span>
-          {{ visualizar ? "Visitante" : "Cadastro de Visitante" }}
-        </span>
-      </div>
-      <div class='row col-6 justify-end q-mb-none'>
-        <q-btn color='negative' round size='sm' type='button' icon='close' @click='fecharModal()' />
+        <div class='col-12 col-sm-auto row items-center q-gutter-sm'>
+          <q-btn
+            outline
+            no-caps
+            color='secondary'
+            icon='refresh'
+            label='Atualizar'
+            :loading='carregando_tabela'
+            @click='listarTodosVisitantes'
+          />
+          <q-btn
+            unelevated
+            no-caps
+            color='primary'
+            icon='person_add'
+            label='Novo Visitante'
+            @click='abrirNovoVisitante'
+          >
+            <q-tooltip>Atalho: Ctrl + N</q-tooltip>
+          </q-btn>
+        </div>
       </div>
 
-      <q-card-section class='row col-12 items-center justify-center q-pa-none'>
-        <q-separator class='col-12' size='2px' color='primary' />
-      </q-card-section>
-  
-      <q-card-section class='row q-pa-none'>
-        <q-form class='col-12' @submit='salvarVisitante(visitante_cadastro)'>
-          <div class='col-12 row justify-start items-center q-col-gutter-sm'>
-            <q-input class='column col-4' dense v-model='visitante_cadastro.nome' type='text' label='Nome' label-color='primary' clearable :readonly='visualizar' />
-            <q-input class='column col-4' dense v-model='visitante_cadastro.documento' type='text' label='Documento' label-color='primary' clearable :readonly='visualizar' />
-            <q-input class='column col-4' dense v-model='visitante_cadastro.contato' type='text' label='Telefone' label-color='primary' clearable mask='(##) ##### - ####' unmasked-value :readonly='visualizar' />
-            
-            <q-input class='column col-4' dense v-model='visitante_cadastro.apartamento' type='number' label='Apartamento' label-color='primary' clearable :readonly='visualizar' />
-            <q-input class='column col-4' dense v-model='visitante_cadastro.bloco' type='text' label='Bloco' label-color='primary' clearable :readonly='visualizar' />
-            <q-select class='column col-4' dense v-model='visitante_cadastro.garagem' :options='opcoes_garagem' label='Garagem' label-color='primary' clearable :readonly='visualizar' />
-            
-            <q-input class='column col-4' dense v-model='visitante_cadastro.morador' type='text' label='Autorizado por' label-color='primary' clearable :readonly='visualizar' />
-            <q-input class='column col-4' dense v-model='visitante_cadastro.controlador' type='text' label='Controlador Responsavel' label-color='primary' clearable :readonly='visualizar' />
-            <q-input class='column col-4' dense v-model='visitante_cadastro.vaga' type='text' label='Vaga' label-color='primary' clearable :disable="visitante_cadastro.garagem === 'Não' ? true : false" :readonly='visualizar' />
-            
-            <q-input class='column col-4' unmasked-value dense v-model='visitante_cadastro.data_entrada' type='datetime-local' mask='DD-MM-YYYY HH:mm' label='Data de Entrada' label-color='primary' clearable :readonly='visualizar' />
-            <q-input class='column col-4' dense v-model='model_fake' type='text' label='Adicione suas observações no editor' label-color='primary' readonly />
-            <q-input class='column col-4' dense unmasked-value v-model='visitante_cadastro.data_saida' type='datetime-local' mask='DD-MM-YYYY HH:mm' label='Data de Saída' label-color='primary' clearable :readonly='visualizar' />
-
-            <div class='col-12 q-mt-md'>
-              <q-editor v-model='editor' :class="`${$q.screen.height > 768 ? 'editor-full-hd' : 'editor-hd' }`" dense :readonly='visualizar' />
+      <!-- KPIs rápidos da portaria -->
+      <div class='row q-col-gutter-md'>
+        <div class='col-12 col-sm-4'>
+          <q-card flat class='offport-kpi-card full-height q-pa-md'>
+            <div class='row items-center justify-between no-wrap full-height'>
+              <div>
+                <div class='text-caption text-grey-6 text-uppercase text-weight-medium'>
+                  Total listado
+                </div>
+                <div class='text-h4 text-weight-bold q-mt-xs'>
+                  {{ visitantes_filtrados.length }}
+                </div>
+              </div>
+              <q-avatar color='blue-1' text-color='primary' icon='groups' size='46px' />
             </div>
+          </q-card>
+        </div>
 
-            <div class='row col-12 q-mt-sm justify-end'>
-              <q-btn color='primary' size='md' type='submit' label='Salvar' icon-right='save' :disable='visualizar' />
+        <div class='col-12 col-sm-4'>
+          <q-card flat class='offport-kpi-card full-height q-pa-md'>
+            <div class='row items-center justify-between no-wrap full-height'>
+              <div>
+                <div class='text-caption text-grey-6 text-uppercase text-weight-medium'>
+                  No condomínio
+                </div>
+                <div class='text-h4 text-weight-bold text-positive q-mt-xs'>
+                  {{ total_presentes }}
+                </div>
+              </div>
+              <q-avatar color='green-1' text-color='positive' icon='how_to_reg' size='46px' />
+            </div>
+          </q-card>
+        </div>
+
+        <div class='col-12 col-sm-4'>
+          <q-card flat class='offport-kpi-card full-height q-pa-md'>
+            <div class='row items-center justify-between no-wrap full-height'>
+              <div>
+                <div class='text-caption text-grey-6 text-uppercase text-weight-medium'>
+                  Saídas registradas
+                </div>
+                <div class='text-h4 text-weight-bold text-secondary q-mt-xs'>
+                  {{ total_saidas }}
+                </div>
+              </div>
+              <q-avatar color='light-blue-1' text-color='secondary' icon='logout' size='46px' />
+            </div>
+          </q-card>
+        </div>
+      </div>
+
+      <!-- Barra de busca rápida + filtros avançados -->
+      <q-card flat class='offport-card q-pa-md'>
+        <div class='row items-center q-col-gutter-sm'>
+          <div class='col-12 col-md-6'>
+            <q-input
+              ref='input_busca_rapida'
+              v-model='busca_rapida'
+              outlined
+              dense
+              clearable
+              placeholder='Busca rápida por nome, documento, apto, bloco ou morador... (Ctrl + K)'
+            >
+              <template #prepend>
+                <q-icon name='search' color='secondary' />
+              </template>
+            </q-input>
+          </div>
+
+          <div class='col-12 col-md-6 row items-center justify-md-end q-gutter-sm'>
+            <q-btn-toggle
+              v-model='filtro_status'
+              no-caps
+              unelevated
+              dense
+              toggle-color='primary'
+              :options="[
+                { label: 'Todos', value: 'todos' },
+                { label: 'No condomínio', value: 'presentes' },
+                { label: 'Saíram', value: 'sairam' }
+              ]"
+            />
+            <q-btn
+              flat
+              no-caps
+              color='secondary'
+              :icon='mostrar_filtros ? "expand_less" : "tune"'
+              label='Filtros avançados'
+              @click='mostrar_filtros = !mostrar_filtros'
+            />
+          </div>
+        </div>
+
+        <q-slide-transition>
+          <div v-show='mostrar_filtros' class='q-pt-md'>
+            <q-separator class='q-mb-md' />
+            <q-form @submit='filtrarVisitante(filtro_visitante)'>
+              <div class='row q-col-gutter-sm'>
+                <q-input class='col-12 col-sm-6 col-md-4' outlined dense v-model='filtro_visitante.nome' type='text' label='Nome' clearable />
+                <q-input class='col-12 col-sm-6 col-md-4' outlined dense v-model='filtro_visitante.apartamento' type='number' label='Apartamento' clearable />
+                <q-input class='col-12 col-sm-6 col-md-4' outlined dense v-model='filtro_visitante.bloco' type='text' label='Bloco' clearable />
+                <q-input class='col-12 col-sm-6 col-md-4' outlined dense v-model='filtro_visitante.data_entrada' type='datetime-local' stack-label label='Data de Entrada' clearable />
+                <q-input class='col-12 col-sm-6 col-md-4' outlined dense v-model='filtro_visitante.data_saida' type='datetime-local' stack-label label='Data de Saída' clearable />
+                <q-input class='col-12 col-sm-6 col-md-4' outlined dense v-model='filtro_visitante.contato' type='text' mask='(##) ##### - ####' unmasked-value label='Telefone' clearable />
+              </div>
+
+              <div class='row justify-end q-gutter-sm q-mt-sm'>
+                <q-btn flat no-caps color='grey-7' icon='filter_alt_off' label='Limpar filtros' @click='limparFiltros' />
+                <q-btn unelevated no-caps color='primary' icon='search' label='Pesquisar' type='submit' :loading='carregando_tabela' />
+              </div>
+            </q-form>
+          </div>
+        </q-slide-transition>
+
+        <!-- Chips de filtros ativos -->
+        <div v-if='tem_filtros_ativos' class='row items-center q-gutter-xs q-mt-sm'>
+          <span class='text-caption text-grey-6 q-mr-xs'>Filtros ativos:</span>
+          <q-chip
+            v-if='busca_rapida'
+            dense
+            removable
+            color='secondary'
+            text-color='white'
+            @remove='busca_rapida = ""'
+          >
+            Busca: {{ busca_rapida }}
+          </q-chip>
+          <q-chip
+            v-if='filtro_status !== "todos"'
+            dense
+            removable
+            color='primary'
+            text-color='white'
+            @remove='filtro_status = "todos"'
+          >
+            Status: {{ filtro_status === 'presentes' ? 'No condomínio' : 'Saíram' }}
+          </q-chip>
+          <q-chip
+            v-for='(valor, chave) in filtros_avancados_ativos'
+            :key='chave'
+            dense
+            removable
+            color='blue-grey-7'
+            text-color='white'
+            @remove='removerFiltroAvancado(chave)'
+          >
+            {{ chave }}: {{ valor }}
+          </q-chip>
+        </div>
+      </q-card>
+
+      <!-- Tabela de Visitantes -->
+      <q-card flat class='offport-card overflow-hidden'>
+        <q-table
+          flat
+          class='offport-table'
+          :rows='visitantes_filtrados'
+          :columns='colunas_visitantes'
+          row-key='id'
+          :loading='carregando_tabela'
+          :dense='$q.screen.lt.lg'
+          :pagination='paginacao_inicial'
+          :rows-per-page-options='[10, 25, 50]'
+          rows-per-page-label='Registros por página'
+          :pagination-label='(first, end, total) => `${first}-${end} de ${total} visitantes`'
+        >
+          <template #body-cell-status='props'>
+            <q-td :props='props'>
+              <q-badge
+                :color='props.row.data_saida ? "blue-grey-5" : "positive"'
+                :label='props.row.data_saida ? "Saiu" : "No condomínio"'
+                rounded
+                class='q-px-sm q-py-xs'
+              />
+            </q-td>
+          </template>
+
+          <template #body-cell-acoes='props'>
+            <q-td :props='props' class='offport-sticky-actions q-gutter-xs no-wrap'>
+              <q-btn
+                v-if='!props.row.data_saida'
+                flat
+                round
+                dense
+                size='sm'
+                color='positive'
+                icon='logout'
+                aria-label='Registrar saída do visitante'
+                @click.stop='registrarSaida(props.row)'
+              >
+                <q-tooltip>Registrar saída agora</q-tooltip>
+              </q-btn>
+
+              <q-btn
+                flat
+                round
+                dense
+                size='sm'
+                color='secondary'
+                icon='visibility'
+                aria-label='Visualizar visitante'
+                @click.stop='visualizarVisitante(props.row)'
+              >
+                <q-tooltip>Visualizar</q-tooltip>
+              </q-btn>
+
+              <q-btn
+                flat
+                round
+                dense
+                size='sm'
+                :color='$q.dark.isActive ? "light-blue-3" : "primary"'
+                icon='edit'
+                aria-label='Editar visitante'
+                @click.stop='editarVisitante(props.row)'
+              >
+                <q-tooltip>Editar</q-tooltip>
+              </q-btn>
+
+              <q-btn
+                flat
+                round
+                dense
+                size='sm'
+                color='negative'
+                icon='delete'
+                aria-label='Excluir visitante'
+                @click.stop='confirmarExclusao(props.row)'
+              >
+                <q-tooltip>Excluir</q-tooltip>
+              </q-btn>
+            </q-td>
+          </template>
+
+          <template #no-data>
+            <div class='full-width column items-center justify-center q-pa-xl text-center'>
+              <q-icon name='person_search' size='52px' color='grey-5' class='q-mb-sm' />
+              <div class='text-subtitle1 text-weight-medium'>
+                Nenhum visitante encontrado
+              </div>
+              <div class='text-body2 text-grey-6 q-mb-md'>
+                {{ tem_filtros_ativos ? 'Tente ajustar ou limpar os filtros ativos.' : 'Cadastre o primeiro visitante para começar o controle da portaria.' }}
+              </div>
+              <q-btn
+                v-if='tem_filtros_ativos'
+                outline
+                no-caps
+                color='secondary'
+                icon='filter_alt_off'
+                label='Limpar filtros'
+                @click='limparFiltros'
+              />
+              <q-btn
+                v-else
+                unelevated
+                no-caps
+                color='primary'
+                icon='person_add'
+                label='Cadastrar visitante'
+                @click='abrirNovoVisitante'
+              />
+            </div>
+          </template>
+        </q-table>
+      </q-card>
+    </div>
+
+    <!-- Modal de Cadastro / Edição / Visualização -->
+    <q-dialog v-model='popup_visitante' persistent>
+      <q-card class='offport-dialog-card'>
+        <q-card-section class='row items-center justify-between q-pb-sm'>
+          <div class='row items-center q-gutter-sm'>
+            <q-avatar
+              :color='visualizar ? "secondary" : "primary"'
+              text-color='white'
+              :icon='visualizar ? "visibility" : visitante_cadastro.id ? "edit" : "person_add"'
+              size='36px'
+            />
+            <div>
+              <div class='text-h6 text-weight-bold'>
+                {{ visualizar ? 'Detalhes do Visitante' : visitante_cadastro.id ? 'Editar Visitante' : 'Novo Visitante' }}
+              </div>
+              <div class='text-caption text-grey-6'>
+                {{ visualizar ? 'Modo somente leitura' : 'Campos marcados com * são obrigatórios' }}
+              </div>
             </div>
           </div>
+
+          <q-btn
+            flat
+            round
+            dense
+            icon='close'
+            aria-label='Fechar modal'
+            @click='fecharModal'
+          >
+            <q-tooltip>Fechar</q-tooltip>
+          </q-btn>
+        </q-card-section>
+
+        <q-separator />
+
+        <q-form @submit='salvarVisitante(visitante_cadastro)' class='column no-wrap col overflow-hidden'>
+          <q-card-section class='scroll col q-pa-md'>
+            <div class='row q-col-gutter-md'>
+              <q-input
+                class='col-12 col-sm-6 col-md-4'
+                outlined
+                dense
+                v-model='visitante_cadastro.nome'
+                type='text'
+                label='Nome *'
+                lazy-rules
+                :readonly='visualizar'
+                :rules="[ (val) => (val && val.trim().length > 0) || 'Informe o nome do visitante' ]"
+              />
+              <q-input
+                class='col-12 col-sm-6 col-md-4'
+                outlined
+                dense
+                v-model='visitante_cadastro.documento'
+                type='text'
+                label='Documento (RG/CPF) *'
+                lazy-rules
+                :readonly='visualizar'
+                :rules="[ (val) => (val && val.trim().length > 0) || 'Informe o documento' ]"
+              />
+              <q-input
+                class='col-12 col-sm-6 col-md-4'
+                outlined
+                dense
+                v-model='visitante_cadastro.contato'
+                type='text'
+                label='Telefone *'
+                mask='(##) ##### - ####'
+                unmasked-value
+                lazy-rules
+                :readonly='visualizar'
+                :rules="[ (val) => (val && val.length >= 10) || 'Informe um telefone válido' ]"
+              />
+
+              <q-input
+                class='col-12 col-sm-6 col-md-4'
+                outlined
+                dense
+                v-model='visitante_cadastro.apartamento'
+                type='number'
+                label='Apartamento'
+                :readonly='visualizar'
+              />
+              <q-input
+                class='col-12 col-sm-6 col-md-4'
+                outlined
+                dense
+                v-model='visitante_cadastro.bloco'
+                type='text'
+                label='Bloco'
+                :readonly='visualizar'
+              />
+              <q-select
+                class='col-12 col-sm-6 col-md-4'
+                outlined
+                dense
+                v-model='visitante_cadastro.garagem'
+                :options='opcoes_garagem'
+                label='Usa garagem?'
+                :readonly='visualizar'
+              />
+
+              <q-input
+                class='col-12 col-sm-6 col-md-4'
+                outlined
+                dense
+                v-model='visitante_cadastro.morador'
+                type='text'
+                label='Autorizado por (Morador) *'
+                lazy-rules
+                :readonly='visualizar'
+                :rules="[ (val) => (val && val.trim().length > 0) || 'Informe quem autorizou a entrada' ]"
+              />
+              <q-input
+                class='col-12 col-sm-6 col-md-4'
+                outlined
+                dense
+                v-model='visitante_cadastro.controlador'
+                type='text'
+                label='Controlador Responsável *'
+                lazy-rules
+                :readonly='visualizar'
+                :rules="[ (val) => (val && val.trim().length > 0) || 'Informe o controlador responsável' ]"
+              />
+              <q-input
+                class='col-12 col-sm-6 col-md-4'
+                outlined
+                dense
+                v-model='visitante_cadastro.vaga'
+                type='text'
+                label='Vaga'
+                :disable="visitante_cadastro.garagem === 'Não'"
+                :readonly='visualizar'
+              />
+
+              <q-input
+                class='col-12 col-sm-6'
+                outlined
+                dense
+                stack-label
+                v-model='visitante_cadastro.data_entrada'
+                type='datetime-local'
+                label='Data de Entrada *'
+                lazy-rules
+                :readonly='visualizar'
+                :rules="[ (val) => Boolean(val) || 'Informe a data e hora de entrada' ]"
+              />
+              <q-input
+                class='col-12 col-sm-6'
+                outlined
+                dense
+                stack-label
+                v-model='visitante_cadastro.data_saida'
+                type='datetime-local'
+                label='Data de Saída'
+                clearable
+                :readonly='visualizar'
+              />
+
+              <q-input
+                class='col-12'
+                outlined
+                dense
+                type='textarea'
+                autogrow
+                v-model='visitante_cadastro.observacao'
+                label='Observações'
+                placeholder='Ex.: placa do veículo, acompanhantes ou recados da portaria...'
+                :readonly='visualizar'
+              />
+            </div>
+          </q-card-section>
+
+          <q-separator />
+
+          <q-card-actions align='right' class='q-pa-md q-gutter-sm'>
+            <template v-if='visualizar'>
+              <q-btn flat no-caps color='grey-7' label='Fechar' @click='fecharModal' />
+              <q-btn
+                unelevated
+                no-caps
+                color='primary'
+                icon='edit'
+                label='Editar'
+                @click='visualizar = false'
+              />
+            </template>
+            <template v-else>
+              <q-btn flat no-caps color='grey-7' label='Cancelar' :disable='salvando' @click='fecharModal' />
+              <q-btn
+                unelevated
+                no-caps
+                color='primary'
+                icon='save'
+                label='Salvar'
+                type='submit'
+                :loading='salvando'
+              />
+            </template>
+          </q-card-actions>
         </q-form>
-      </q-card-section>
-    </q-card>
-  </q-dialog>
-
-  <q-dialog v-model='popup_tabela' persistent>
-    <q-card class='row col-12 justify-center items-center' style='width: 25%;'>
-      <q-card-actions class='column col-12 items-end q-pt-sm q-pb-none'>
-        <q-btn color='negative' round size='sm' @click='fecharDialog' icon='close' />
-      </q-card-actions>
-
-      <q-card-actions class='row col-12 justify-center items-center q-py-sm'>
-        <q-separator class='row col-12' inset size='2px' color='dark' />
-      </q-card-actions>
-
-      <q-card-actions class='column col-12 items-center justify-center q-py-sm'>
-        <div class='text-subtitle1 text-bold text-primary'>
-          {{ `Visitante: ${visitante_selecionado.nome}` }}
-        </div>
-      </q-card-actions>
-
-      <div class='column col-12 q-mt-none q-mb-sm'>
-        <q-card-actions class='column col-12 q-pt-none'>
-          <q-btn class='botao' color='dark' size='md' @click='visualizarVisitante(visitante_selecionado)'>
-            <span class='column col items-start'>Visualizar</span>
-            <q-icon class='column col items-end' name='visibility' />
-          </q-btn>
-        </q-card-actions>
-        <q-card-actions class='column col-12 q-pt-sm'>
-          <q-btn class='botao' color='dark' size='md' @click='editarVisitante(visitante_selecionado)'>
-            <span class='column col items-start'>Editar</span>
-            <q-icon class='column col items-end' name='edit' />
-          </q-btn>
-        </q-card-actions>
-        <q-card-actions class='column col-12 q-pt-sm'>
-          <q-btn class='botao' color='negative' size='md' @click='deletarVisitante(visitante_selecionado.id)'>
-            <span class='column col items-start'>Deletar</span>
-            <q-icon class='column col items-end' name='delete' />
-          </q-btn>
-        </q-card-actions>
-      </div>
-    </q-card>
-  </q-dialog>
+      </q-card>
+    </q-dialog>
+  </q-page>
 </template>
 
 <script lang="ts">
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-import { IVisitante } from 'app/src-backend/interfaces/visitante/visitante-interface'
 import visitantes from 'src/pages/visitantes/visitantes'
 export default visitantes
 </script>
-
-<style lang="sass">
-  .my-sticky-virtscroll-table
-    height: 410px
-  .q-table__top,
-  .q-table__bottom,
-  thead tr:first-child th
-    background-color: #ffffff
-
-  thead tr th
-    position: sticky
-    z-index: 1
-  thead tr:last-child th
-    top: 48px
-  thead tr:first-child th
-    top: 0
-  tbody
-    scroll-margin-top: 48px
-</style>
-src/pages/visitantes/visitantes

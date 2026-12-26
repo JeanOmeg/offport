@@ -38,11 +38,14 @@ module.exports = configure(function (ctx) {
     ],
 
     build: {
-      vueRouterMode: 'history',
+      vueRouterMode: ctx.modeName === 'electron' ? 'hash' : 'history',
       env: {
         API_URL: ctx.dev ? process.env.API_DEV : process.env.API_PROD,
         PORTA: process.env.PORTA_EXPRESS,
-        URL_PORTA: process.env.URL
+        PORTA_EXPRESS: process.env.PORTA_EXPRESS,
+        URL: process.env.URL,
+        URL_PORTA: process.env.URL,
+        SALT: process.env.SALT || '10'
       }
     },
 
@@ -55,17 +58,17 @@ module.exports = configure(function (ctx) {
     framework: {
       config: {
         brand: {
-          dark: '#1b3549',
-          primary: '#244963',
-          secondary: '#4182ac',
-          info: '#c6e1f2',
+          dark: '#0f172a',
+          primary: '#1e3a5f',
+          secondary: '#0284c7',
+          info: '#0ea5e9',
 
-          'dark-page': '#142b39',
-          
-          accent: '#e1f4ff',
-          positive: '#87c7ff',
-          negative: '#e45e5d',
-          warning: '#f8ffa7'
+          'dark-page': '#0b1120',
+
+          accent: '#6366f1',
+          positive: '#16a34a',
+          negative: '#dc2626',
+          warning: '#d97706'
         }
       },
 
@@ -73,14 +76,15 @@ module.exports = configure(function (ctx) {
       plugins: [
         'LocalStorage',
         'Loading',
-        'Notify'
+        'Notify',
+        'Dialog'
       ]
     },
 
     pwa: {
       workboxPluginMode: 'GenerateSW',
       workboxOptions: {
-        maximumFileSizeToCacheInBytes: 300000000000000,
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         skipWaiting: true,
         clientsClaim: true
       },
@@ -123,33 +127,10 @@ module.exports = configure(function (ctx) {
     electron: {
       bundler: 'packager',
       packager: {
-        extraResource: './db.sqlite',
-        appId: 'offPort',
-        productName: 'offPort - Solução completa e offline para seu condomínio',
-        directories: {
-          output: 'dist'
-        },
-        files: [
-          {
-            from: path.resolve(__dirname, 'src-electron'),
-            to: 'src-electron',
-            filter: ['**/*']
-          },
-          {
-            from: path.resolve(__dirname, 'src-backend'),
-            to: 'src-backend',
-            filter: ['**/*']
-          }
-        ],
-        asar: true,
-        win: {
-          target: [
-            {
-              target: 'nsis',
-              arch: ['x64']
-            }
-          ]
-        }
+        extraResource: ['./db.sqlite'],
+        appBundleId: 'com.offport.app',
+        name: 'offPort',
+        asar: true
       }
     }
   }
